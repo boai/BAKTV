@@ -261,7 +261,7 @@ class SongIndexTest {
   private val song = Song(id = "s1", title = "小星星", artist = "传统", tags = listOf("儿歌", "一闪一闪亮晶晶"), source = SongSource.BUILTIN)
   @Test fun `拼音首字母与标签命中`() {
     val idx = SongIndex().index(listOf(song))
-    assertEquals(listOf(song), SongIndex().search(idx, "ygs"))
+    assertEquals(listOf(song), SongIndex().search(idx, "ysysljj"))
     assertEquals(listOf(song), SongIndex().search(idx, "xiaoxingxing"))
     assertEquals(listOf(song), SongIndex().search(idx, "小星星"))
   }
@@ -279,7 +279,7 @@ Expected: FAIL。
 
 `LrcParser`：正则 `\[(\d{1,2}):(\d{1,2})(?:[.:](\d{1,3}))?\]`，毫秒按位数补零；一行多时间戳展开；`[offset:...]` 全局加到所有行；忽略 `[ar:]` 等标签与空行；结果按 `startMs` 排序。
 `Pinyin`：pinyin4j `PinyinHelper.toHanyuPinyinStringArray`，取第一个读音、去声调；非中文转小写；`full` 拼接，`initials` 取每个汉字首字母。
-`SongIndex.search`：归一化查询；按 `initials` 前缀 100、`titleNorm` 前缀 80、`titleNorm` 包含 60、`artistNorm` 包含 40、`tagText` 包含 20 打分；多关键词空格分隔取 AND；同分按标题排序。标签也要建 `tagText`（含标签的拼音全拼/首字母），保证 `ygs` 命中《小星星》的标签。
+`SongIndex.search`：归一化查询；按 `initials` 前缀 100、`titleNorm` 前缀 80、`titleNorm` 包含 60、`artistNorm` 包含 40、`tagText` 包含 20 打分；多关键词空格分隔取 AND；同分按标题排序。标签也要建 `tagText`（含标签的拼音全拼/首字母），保证 `ysysljj` 命中《小星星》的标签。
 
 - [ ] **Step 4: 运行测试确认通过**
 
@@ -957,7 +957,7 @@ DEV=$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}')
 adb -s "$DEV" install -r app/build/outputs/apk/debug/app-debug.apk
 adb -s "$DEV" shell am start -n com.boai.baktv/.MainActivity
 # 用方向键导航到搜索入口并进入；随后注入字母（依赖 Step 1 的 onPreviewKeyEvent）
-adb -s "$DEV" shell input text "ygs"
+adb -s "$DEV" shell input text "xxx"
 adb -s "$DEV" exec-out screencap -p > /tmp/baktv-search.png
 ```
 Expected: 结果包含《小星星》（标签「一闪一闪亮晶晶」），无崩溃；方向键可在键盘/结果间移动。
@@ -1202,7 +1202,7 @@ Expected: 全部 PASS；APK 生成。
 1. 首页 8 首内置、焦点/遥控器正常；
 2. 点歌 → 已点 → 置顶/删除 → 开始欢唱；
 3. 《小星星》出声/进度/歌词高亮/原唱伴唱/自动下一首；
-4. 搜索 `ygs` 命中；
+4. 搜索 `xxx` 命中；
 5. 设置页版本/更新时间/检查更新（失败有提示）；
 6. 上传测试曲 + LRC → 出现/播放/删除；
 7. 离线/失败：用 debug 的 `catalog_url` extra 指向不可用地址，确认保留缓存/内置曲库并显示提示（不关闭电视 Wi-Fi，避免断开 adb）；
