@@ -1,0 +1,47 @@
+name: Update Catalog
+
+on:
+  schedule:
+    # 每日 03:17 UTC；需要 workflow 位于默认分支才会自动触发
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-catalog
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Test catalog utilities
+        run: node --test scripts/catalog-lib.test.mjs
+
+      - name: Update catalog
+        run: node scripts/update-catalog.mjs
+
+      - name: Verify catalog
+        run: node scripts/verify-catalog.mjs
+
+      - name: Commit changes
+        run: |
+          if git diff --quiet; then
+            echo "目录无变化，跳过提交"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add catalog/catalog.json catalog/ATTRIBUTIONS.md
+          git commit -m "chore: 自动更新在线曲库"
+          git push

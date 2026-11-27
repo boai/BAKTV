@@ -1,0 +1,36 @@
+{
+  "items": [
+    "karaoke-2_202608",
+    "karaoke_202604",
+    "karaoke_202608",
+    "karaoke-navideno_202502",
+    "karaoke-navideno",
+    "karaoke_202101"
+  ],
+  "queries": [],
+  "allowAutoDiscovery": false,
+  "blockedTitleWords": [
+    "dvd",
+    "vcd",
+    "laserdisc",
+    "karaoke channel",
+    "best of",
+    "collection",
+    "volume",
+    "vol.",
+    "box set",
+    "mtv",
+    "disco",
+    "midi vision",
+    "arirang",
+    "nude",
+    "xxx",
+    "adult",
+    "sex",
+    "erotic",
+    "porn",
+    "jizz"
+  ],
+  "maxSongs": 120,
+  "maxPerItem": 1
+}
