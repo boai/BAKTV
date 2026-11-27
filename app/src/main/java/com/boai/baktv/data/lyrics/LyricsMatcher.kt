@@ -32,7 +32,13 @@ object LyricsMatcher {
             track to score
         }.maxByOrNull { it.second } ?: return null
 
-        return best.first.syncedLyrics ?: best.first.plainLyrics
+        // 歌名/歌手都没有任何匹配时，宁可不显示歌词，也不显示无关歌词
+        val hasTitleOrArtistMatch = best.second >= 20
+        return if (hasTitleOrArtistMatch) {
+            best.first.syncedLyrics ?: best.first.plainLyrics
+        } else {
+            null
+        }
     }
 
     private fun normalize(text: String): String =

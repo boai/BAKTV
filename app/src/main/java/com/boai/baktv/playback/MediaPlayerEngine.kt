@@ -78,8 +78,12 @@ class MediaPlayerEngine(context: Context) : PlaybackEngine {
                     _state.update { it.copy(status = PlaybackStatus.PLAYING) }
                     startPolling()
                 } else if (_state.value.status == PlaybackStatus.PLAYING) {
-                    _state.update { it.copy(status = PlaybackStatus.PAUSED) }
-                    stopPolling()
+                    if (exo.playbackState == Player.STATE_BUFFERING) {
+                        _state.update { it.copy(status = PlaybackStatus.PREPARING) }
+                    } else {
+                        _state.update { it.copy(status = PlaybackStatus.PAUSED) }
+                        stopPolling()
+                    }
                 }
             }
 

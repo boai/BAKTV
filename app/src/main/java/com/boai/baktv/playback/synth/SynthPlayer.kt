@@ -22,7 +22,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * 内置曲目播放器：先渲染两轨 PCM（伴奏 + 引导旋律），再用 AudioTrack 流式混音播放。
@@ -124,6 +126,7 @@ class SynthPlayer(
             val frames = result.frameCount
             val blockFrames = 2048
             val mix = ShortArray(blockFrames * 2)
+            var blocks = 0
 
             while (isActive) {
                 if (!playing) {
@@ -142,10 +145,13 @@ class SynthPlayer(
                 val gain = melodyGain
                 for (i in 0 until count) {
                     val index = (start + i) * 2
-                    val left = (accompaniment[index] + melody[index] * gain).toInt().coerceIn(-32768, 32767)
-                    val right = (accompaniment[index + 1] + melody[index + 1] * gain).toInt().coerceIn(-32768, 32767)
-                    mix[i * 2] = left.toShort()
-                    mix[i * 2 + 1] = right.toShort()
+                    // 两轨相加后软限幅，避免大声段落硬削波
+                    val rawLeft = (accompaniment[index] + melody[index] * gain) / 32768f
+                    val rawRight = (accompaniment[index + 1] + melody[index + 1] * gain) / 32768f
+                    val softLeft = rawLeft / (1f + abs(rawLeft))
+                    val softRight = rawRight / (1f + abs(rawRight))
+                    mix[i * 2] = (softLeft * 32767f).roundToInt().coerceIn(-32768, 32767).toShort()
+                    mix[i * 2 + 1] = (softRight * 32767f).roundToInt().coerceIn(-32768, 32767).toShort()
                 }
                 val written = audio.write(mix, 0, count * 2, AudioTrack.WRITE_BLOCKING)
                 if (written < 0) {
@@ -155,8 +161,12 @@ class SynthPlayer(
                     break
                 }
                 frameIndex.set(start + count)
-                _state.update {
-                    it.copy(positionMs = (start + count) * 1000L / result.sampleRate)
+                blocks += 1
+                // 约 180ms 更新一次 UI 位置，减少 32 位电视上的重组压力
+                if (blocks % 4 == 0) {
+                    _state.update {
+                        it.copy(positionMs = (start + count) * 1000L / result.sampleRate)
+                    }
                 }
             }
         }

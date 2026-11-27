@@ -8,6 +8,7 @@ import com.boai.baktv.data.model.SongSource
 import com.boai.baktv.data.queue.QueueEntry
 import com.boai.baktv.data.queue.QueueStore
 import com.boai.baktv.data.settings.PlayerSettings
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +37,13 @@ class PlayerControllerTest {
         synthId = "twinkle",
     )
 
+    private fun onlineAudio(id: String) = song(id).copy(
+        source = SongSource.ONLINE,
+        kind = MediaKind.AUDIO,
+        synthId = null,
+        mediaUrl = "https://example.com/$id.mp3",
+    )
+
     private fun entry(songId: String) = QueueEntry(
         id = UUID.randomUUID().toString(),
         songId = songId,
@@ -45,8 +53,14 @@ class PlayerControllerTest {
     private class FakeEngine(private val failSongId: String? = null) : PlaybackEngine {
         override val state = MutableStateFlow(PlaybackState())
         val prepareCounts = mutableMapOf<String, Int>()
+        val prepareStarted = mutableListOf<String>()
+        val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
+        var playCount = 0
+        var releaseCount = 0
 
         override suspend fun prepare(song: Song) {
+            prepareStarted += song.id
+            gates[song.id]?.await()
             if (song.id == failSongId) error("prepare failed")
             prepareCounts[song.id] = (prepareCounts[song.id] ?: 0) + 1
             state.value = PlaybackState(
@@ -57,11 +71,18 @@ class PlayerControllerTest {
             )
         }
 
-        override fun play() = state.update { it.copy(status = PlaybackStatus.PLAYING) }
+        override fun play() {
+            playCount += 1
+            state.update { it.copy(status = PlaybackStatus.PLAYING) }
+        }
+
         override fun pause() = state.update { it.copy(status = PlaybackStatus.PAUSED) }
         override fun seekTo(positionMs: Long) = state.update { it.copy(positionMs = positionMs) }
         override fun setMelodyEnabled(enabled: Boolean) = state.update { it.copy(melodyEnabled = enabled) }
-        override fun release() = Unit
+        override fun release() {
+            releaseCount += 1
+        }
+
         fun finish() = state.update { it.copy(status = PlaybackStatus.ENDED, positionMs = it.durationMs) }
     }
 
@@ -109,6 +130,16 @@ class PlayerControllerTest {
         override suspend fun lyricsFor(song: Song): List<LrcLine> = emptyList()
     }
 
+    private class SuspendingLyrics : LyricsProvider {
+        var calls = 0
+        val gate = CompletableDeferred<Unit>()
+        override suspend fun lyricsFor(song: Song): List<LrcLine> {
+            calls += 1
+            gate.await()
+            return emptyList()
+        }
+    }
+
     private class FakeSettings : PlayerSettings {
         override val defaultMelody = MutableStateFlow(true)
         override suspend fun setContinue(songId: String?, positionMs: Long) = Unit
@@ -119,11 +150,26 @@ class PlayerControllerTest {
         queue: FakeQueue,
         scope: CoroutineScope,
         songs: List<Song> = listOf(song("s1"), song("s2"), song("s3")),
+        lyrics: LyricsProvider = FakeLyrics(),
+    ) = controllerWithFactory(
+        queue = queue,
+        scope = scope,
+        songs = songs,
+        lyrics = lyrics,
+        factory = { engine },
+    )
+
+    private fun controllerWithFactory(
+        queue: FakeQueue,
+        scope: CoroutineScope,
+        songs: List<Song>,
+        lyrics: LyricsProvider = FakeLyrics(),
+        factory: (Song) -> PlaybackEngine,
     ) = PlayerController(
         queue = queue,
         catalog = FakeLookup(songs),
-        engineFactory = { engine },
-        lyricsProvider = FakeLyrics(),
+        engineFactory = { song -> factory(song) },
+        lyricsProvider = lyrics,
         settings = FakeSettings(),
         scope = scope,
         autoNextDelayMs = 1_000L,
@@ -242,5 +288,87 @@ class PlayerControllerTest {
         runCurrent()
         assertEquals("s2", controller.uiState.value.song?.id)
         assertEquals(null, controller.uiState.value.autoNextRemainingSec)
+    }
+
+    @Test
+    fun `退出演唱页会取消准备中的播放且不再出声`() = runTest {
+        val engine = FakeEngine()
+        engine.gates["s1"] = CompletableDeferred()
+        val controller = controller(engine, FakeQueue(), backgroundScope)
+
+        controller.playSong(song("s1"))
+        runCurrent()
+        assertEquals(listOf("s1"), engine.prepareStarted)
+
+        controller.stop()
+        runCurrent()
+        engine.gates["s1"]!!.complete(Unit)
+        runCurrent()
+
+        assertEquals(0, engine.playCount)
+        assertEquals(null, controller.uiState.value.song)
+    }
+
+    @Test
+    fun `旧请求取消后不会覆盖新请求或释放新引擎`() = runTest {
+        val first = FakeEngine().apply { gates["s1"] = CompletableDeferred() }
+        val second = FakeEngine().apply { gates["s2"] = CompletableDeferred() }
+        val engines = mapOf("s1" to first, "s2" to second)
+        val controller = controllerWithFactory(
+            queue = FakeQueue(),
+            scope = backgroundScope,
+            songs = listOf(song("s1"), song("s2")),
+            factory = { engines.getValue(it.id) },
+        )
+
+        controller.playSong(song("s1"))
+        runCurrent()
+        controller.playSong(song("s2"))
+        runCurrent()
+
+        first.gates["s1"]!!.complete(Unit)
+        runCurrent()
+        assertEquals("s2", controller.uiState.value.song?.id)
+        assertEquals(0, first.playCount)
+
+        second.gates["s2"]!!.complete(Unit)
+        runCurrent()
+        assertEquals("s2", controller.uiState.value.song?.id)
+        assertEquals(PlaybackStatus.PLAYING, controller.uiState.value.status)
+        assertEquals(0, first.playCount)
+        assertEquals(1, second.playCount)
+    }
+
+    @Test
+    fun `内置无歌词曲目不请求网络歌词且立即播放`() = runTest {
+        val engine = FakeEngine()
+        val lyrics = SuspendingLyrics()
+        val controller = controller(engine, FakeQueue(), backgroundScope, lyrics = lyrics)
+
+        controller.playSong(song("s1"))
+        runCurrent()
+
+        assertEquals(1, engine.playCount)
+        assertEquals(0, lyrics.calls)
+        assertEquals(PlaybackStatus.PLAYING, controller.uiState.value.status)
+    }
+
+    @Test
+    fun `在线音频歌词后台拉取不阻塞播放`() = runTest {
+        val engine = FakeEngine()
+        val lyrics = SuspendingLyrics()
+        val controller = controller(
+            engine = engine,
+            queue = FakeQueue(),
+            scope = backgroundScope,
+            lyrics = lyrics,
+        )
+
+        controller.playSong(onlineAudio("s1"))
+        runCurrent()
+
+        assertEquals(1, engine.playCount)
+        assertEquals(1, lyrics.calls)
+        assertEquals(PlaybackStatus.PLAYING, controller.uiState.value.status)
     }
 }

@@ -22,4 +22,10 @@ class LyricsMatcherTest {
         val tracks = listOf(LrclibTrack(trackName = "送别", artistName = "韩红", plainLyrics = "纯文本"))
         assertEquals("纯文本", LyricsMatcher.pick(tracks, "送别", "韩红"))
     }
+
+    @Test
+    fun `歌名歌手都不匹配时不返回无关歌词`() {
+        val tracks = listOf(LrclibTrack(trackName = "别的歌", artistName = "别人", syncedLyrics = "[00:01.00]x"))
+        assertNull(LyricsMatcher.pick(tracks, "送别", "韩红"))
+    }
 }

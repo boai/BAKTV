@@ -57,12 +57,14 @@ fun HomeScreen(
     val initialFocus = remember { FocusRequester() }
     val listState = rememberLazyListState()
     var revealedTop by remember { mutableStateOf(false) }
+    var initialFocusApplied by remember { mutableStateOf(false) }
     val focusKey = state.continueSong?.id
         ?: state.newest.firstOrNull()?.id
         ?: state.builtin.firstOrNull()?.id
 
     LaunchedEffect(focusKey) {
-        if (focusKey != null) {
+        if (!initialFocusApplied && focusKey != null) {
+            initialFocusApplied = true
             runCatching { initialFocus.requestFocus() }
         }
     }

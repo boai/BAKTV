@@ -65,6 +65,11 @@ fun SearchScreen(
     LaunchedEffect(Unit) {
         runCatching { keyboardFocus.requestFocus() }
     }
+    LaunchedEffect(state.results.isEmpty()) {
+        if (state.results.isEmpty()) {
+            runCatching { keyboardFocus.requestFocus() }
+        }
+    }
 
     val confirm = {
         if (state.results.isNotEmpty()) runCatching { resultsFocus.requestFocus() }
@@ -177,7 +182,6 @@ fun SearchScreen(
         TvKeyboard(
             onKey = viewModel::append,
             onBackspace = viewModel::backspace,
-            onClear = viewModel::clear,
             onConfirm = { confirm() },
             firstFocusRequester = keyboardFocus,
         )

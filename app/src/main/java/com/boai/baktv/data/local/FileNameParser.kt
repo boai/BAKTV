@@ -4,11 +4,12 @@ package com.boai.baktv.data.local
 data class ParsedName(val title: String, val artist: String)
 
 /**
- * 常见命名解析：
- * - “歌手 - 歌名” / “歌名 - 歌手”：按两段长度猜（较长的一段更像歌名）；
+ * 常见命名解析（上传页提示「歌手 - 歌名」）：
  * - 前导序号（01 / 01. / 01 -）先剥掉；
+ * - 两段：第一段歌手、第二段歌名；
  * - 三段及以上：第一段作歌手，其余合并为歌名；
  * - 无法判断时歌手记为“未知”。
+ * 若文件名是「歌名 - 歌手」或无法确定，可在上传页手动填写歌名/歌手覆盖。
  */
 object FileNameParser {
 
@@ -27,14 +28,10 @@ object FileNameParser {
                 title = parts.drop(1).joinToString(" - "),
                 artist = parts.first(),
             )
-            parts.size == 2 -> {
-                val (first, second) = parts
-                if (first.length > second.length) {
-                    ParsedName(title = second, artist = first)
-                } else {
-                    ParsedName(title = first, artist = second)
-                }
-            }
+            parts.size == 2 -> ParsedName(
+                title = parts[1],
+                artist = parts[0],
+            )
             else -> ParsedName(
                 title = cleaned.ifBlank { "未知" },
                 artist = "未知",

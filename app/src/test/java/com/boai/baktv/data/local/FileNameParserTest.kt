@@ -12,9 +12,9 @@ class FileNameParserTest {
     }
 
     @Test
-    fun `歌名 歌手`() {
-        assertEquals(ParsedName("晴天", "周杰伦"), FileNameParser.parse("01 - 晴天 - 周杰伦.mp3"))
-        assertEquals(ParsedName("晴天", "周杰伦"), FileNameParser.parse("晴天 - 周杰伦.mp3"))
+    fun `歌手在前且歌名较长`() {
+        assertEquals(ParsedName("说好的幸福呢", "周杰伦"), FileNameParser.parse("周杰伦 - 说好的幸福呢.mp3"))
+        assertEquals(ParsedName("晴天", "周杰伦"), FileNameParser.parse("01 - 周杰伦 - 晴天.mp3"))
     }
 
     @Test

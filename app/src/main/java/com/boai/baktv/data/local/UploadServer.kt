@@ -103,6 +103,10 @@ class UploadServer(
         private fun upload(session: IHTTPSession): Response {
             val files = HashMap<String, String>()
             return try {
+                val declaredLength = session.headers["content-length"]?.toLongOrNull()
+                if (declaredLength != null && declaredLength > UploadValidator.MAX_FILE_BYTES + 1_048_576L) {
+                    return error(Response.Status.PAYLOAD_TOO_LARGE, "请求体超过 500MB 限制")
+                }
                 session.parseBody(files)
                 val mediaPath = files["media"]
                 if (mediaPath.isNullOrBlank()) return error(Response.Status.BAD_REQUEST, "缺少媒体文件")
@@ -135,7 +139,10 @@ class UploadServer(
                     ?: session.parameters["artist"]?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
                 val lrcName = meta["lrcName"]?.takeIf { it.isNotBlank() }
                     ?: session.parameters["lrcName"]?.firstOrNull()
-                var lrcText = files["lrc"]?.let { path -> decodeLrc(File(path)) }?.takeIf { it.isNotBlank() }
+                var lrcText = (
+                    meta["lrcBase64"]?.takeIf { it.isNotBlank() }?.let { decodeLrcBase64(it) }
+                        ?: files["lrc"]?.let { path -> decodeLrcFile(File(path)) }
+                    )?.takeIf { it.isNotBlank() }
 
                 val lyricsRepository = lyrics
                 if (lrcText == null && lyricsRepository != null) {
@@ -161,6 +168,9 @@ class UploadServer(
                         .put("title", song.title)
                         .put("artist", song.artist),
                 )
+            } catch (e: IllegalArgumentException) {
+                cleanup(files)
+                error(Response.Status.BAD_REQUEST, e.message ?: "上传被拒绝")
             } catch (e: Exception) {
                 cleanup(files)
                 error(Response.Status.INTERNAL_ERROR, e.message ?: "上传失败")
@@ -181,12 +191,19 @@ class UploadServer(
             }
         }
 
-        private fun decodeLrc(file: File): String? = runCatching {
-            val bytes = file.readBytes()
-            if (bytes.isEmpty()) return@runCatching null
-            val utf8 = String(bytes, Charsets.UTF_8)
-            if (utf8.contains('�')) String(bytes, charset("GBK")) else utf8
+        private fun decodeLrcFile(file: File): String? = runCatching {
+            decodeLrcBytes(file.readBytes())
         }.getOrNull()
+
+        private fun decodeLrcBase64(value: String): String? = runCatching {
+            decodeLrcBytes(java.util.Base64.getDecoder().decode(value))
+        }.getOrNull()
+
+        private fun decodeLrcBytes(bytes: ByteArray): String? {
+            if (bytes.isEmpty()) return null
+            val utf8 = String(bytes, Charsets.UTF_8)
+            return if (utf8.contains('�')) String(bytes, charset("GBK")) else utf8
+        }
 
         /** meta 为纯 ASCII 的 URL 编码 UTF-8，避开 multipart 表单字段的字符集差异。 */
         private fun parseMeta(raw: String?): Map<String, String> {

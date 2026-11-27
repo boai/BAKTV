@@ -83,17 +83,15 @@ class SettingsViewModel(private val container: AppContainer) {
             upload.update { it.copy(error = "未检测到局域网 IP，请先连接 Wi-Fi") }
             return
         }
-        container.scope.launch {
-            runCatching {
-                val newServer = container.newUploadServer()
-                newServer.start()
-                server = newServer
-                upload.value = UploadUiState(running = true, url = newServer.url(ip))
-            }.onFailure { error ->
-                upload.value = UploadUiState(
-                    error = "上传服务启动失败：${error.message ?: "未知错误"}",
-                )
-            }
+        runCatching {
+            val newServer = container.newUploadServer()
+            newServer.start()
+            server = newServer
+            upload.value = UploadUiState(running = true, url = newServer.url(ip))
+        }.onFailure { error ->
+            upload.value = UploadUiState(
+                error = "上传服务启动失败：${error.message ?: "未知错误"}",
+            )
         }
     }
 

@@ -61,6 +61,7 @@ fun SingScreen(
     onExit: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val nextSongTitle by viewModel.nextSongTitle.collectAsStateWithLifecycle()
     val activity = LocalContext.current as? Activity
     val exo = viewModel.exoPlayer()
     val playFocus = remember { FocusRequester() }
@@ -116,7 +117,7 @@ fun SingScreen(
                 }
                 if (state.status == PlaybackStatus.PREPARING) {
                     Text(
-                        text = "正在生成伴奏…",
+                        text = if (state.song?.kind == MediaKind.SYNTH) "正在生成伴奏…" else "缓冲中…",
                         style = MaterialTheme.typography.bodyMedium,
                         color = BaktvGold,
                     )
@@ -125,7 +126,7 @@ fun SingScreen(
                 ProgressBar(state.positionMs, state.durationMs)
                 Spacer(Modifier.height(10.dp))
                 state.autoNextRemainingSec?.let { seconds ->
-                    AutoNextRow(seconds, onCancel = viewModel::cancelAutoNext)
+                    AutoNextRow(seconds, nextSongTitle, onCancel = viewModel::cancelAutoNext)
                     Spacer(Modifier.height(8.dp))
                 }
                 Controls(state, viewModel, playFocus, onExit)
@@ -226,6 +227,18 @@ private fun TopBar(state: PlayerUiState) {
                     color = NeonCyan,
                 )
             }
+            song.license?.let { license ->
+                Text(
+                    text = buildString {
+                        append(license.name)
+                        license.attribution?.let { append(" · ").append(it) }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BaktvTextPrimary.copy(alpha = 0.55f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(
@@ -300,12 +313,18 @@ private fun ProgressBar(positionMs: Long, durationMs: Long) {
 }
 
 @Composable
-private fun AutoNextRow(seconds: Int, onCancel: () -> Unit) {
+private fun AutoNextRow(seconds: Int, nextTitle: String?, onCancel: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = "下一首将在 $seconds 秒后自动播放",
+            text = if (nextTitle.isNullOrBlank()) {
+                "下一首将在 $seconds 秒后自动播放"
+            } else {
+                "下一首：$nextTitle · $seconds 秒后自动播放"
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = BaktvGold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.width(12.dp))
         FocusableButton("取消自动播放", onCancel)
