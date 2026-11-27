@@ -4,6 +4,7 @@ import com.boai.baktv.data.model.LicenseInfo
 import com.boai.baktv.data.model.MediaKind
 import com.boai.baktv.data.model.Song
 import com.boai.baktv.data.model.SongSource
+import com.boai.baktv.playback.synth.SynthSong
 
 /**
  * 内置曲库：全部为公有领域/传统作品，由应用内合成器实时生成伴奏与引导旋律。
@@ -28,11 +29,17 @@ object BuiltinSongs {
             source = SongSource.BUILTIN,
             lrc = """
                 [00:00.00]一闪一闪亮晶晶
-                [00:06.00]满天都是小星星
-                [00:12.00]挂在天上放光明
-                [00:18.00]好像许多小眼睛
-                [00:24.00]一闪一闪亮晶晶
-                [00:30.00]满天都是小星星
+                [00:04.80]满天都是小星星
+                [00:09.60]挂在天上放光明
+                [00:14.40]好像许多小眼睛
+                [00:19.20]一闪一闪亮晶晶
+                [00:24.00]满天都是小星星
+                [00:28.80]一闪一闪亮晶晶
+                [00:33.60]满天都是小星星
+                [00:38.40]挂在天上放光明
+                [00:43.20]好像许多小眼睛
+                [00:48.00]一闪一闪亮晶晶
+                [00:52.80]满天都是小星星
             """.trimIndent(),
         ),
         Song(
@@ -48,9 +55,13 @@ object BuiltinSongs {
             source = SongSource.BUILTIN,
             lrc = """
                 [00:00.00]两只老虎，两只老虎
-                [00:08.00]跑得快，跑得快
-                [00:16.00]一只没有眼睛，一只没有尾巴
-                [00:24.00]真奇怪，真奇怪
+                [00:04.36]跑得快，跑得快
+                [00:08.73]一只没有眼睛，一只没有尾巴
+                [00:13.09]真奇怪，真奇怪
+                [00:17.45]两只老虎，两只老虎
+                [00:21.82]跑得快，跑得快
+                [00:26.18]一只没有眼睛，一只没有尾巴
+                [00:30.55]真奇怪，真奇怪
             """.trimIndent(),
         ),
         Song(
@@ -66,9 +77,9 @@ object BuiltinSongs {
             source = SongSource.BUILTIN,
             lrc = """
                 [00:00.00]祝你生日快乐
-                [00:06.00]祝你生日快乐
+                [00:04.00]祝你生日快乐
+                [00:08.00]祝你生日快乐
                 [00:12.00]祝你生日快乐
-                [00:18.00]祝你生日快乐
             """.trimIndent(),
         ),
         Song(
@@ -104,12 +115,12 @@ object BuiltinSongs {
             source = SongSource.BUILTIN,
             lrc = """
                 [00:00.00]好一朵美丽的茉莉花
-                [00:08.00]好一朵美丽的茉莉花
-                [00:16.00]芬芳美丽满枝桠
-                [00:24.00]又香又白人人夸
-                [00:32.00]让我来将你摘下
-                [00:40.00]送给别人家
-                [00:48.00]茉莉花呀茉莉花
+                [00:08.57]好一朵美丽的茉莉花
+                [00:17.14]芬芳美丽满枝桠
+                [00:25.71]又香又白人人夸
+                [00:34.29]让我来将你摘下
+                [00:42.86]送给别人家
+                [00:51.43]茉莉花呀茉莉花
             """.trimIndent(),
         ),
         Song(
@@ -157,4 +168,7 @@ object BuiltinSongs {
             lrc = null,
         ),
     )
+
+    /** 按 synthId 取编曲数据；未知 id 返回 null。 */
+    fun chartFor(synthId: String?): SynthSong? = synthId?.let { BuiltinCharts.charts[it] }
 }
