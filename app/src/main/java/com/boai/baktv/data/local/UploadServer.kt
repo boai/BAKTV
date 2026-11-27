@@ -9,6 +9,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.net.URLDecoder
 
 /**
  * 局域网上传服务：电视上开一个 HTTP 服务，手机/电脑打开上传页。
@@ -106,7 +107,9 @@ class UploadServer(
                 val mediaPath = files["media"]
                 if (mediaPath.isNullOrBlank()) return error(Response.Status.BAD_REQUEST, "缺少媒体文件")
 
-                val mediaName = session.parameters["mediaName"]?.firstOrNull()?.trim().orEmpty()
+                val meta = parseMeta(session.parameters["meta"]?.firstOrNull())
+                val mediaName = meta["mediaName"]
+                    ?: session.parameters["mediaName"]?.firstOrNull()?.trim().orEmpty()
                 if (mediaName.isBlank() || !UploadValidator.allowed(mediaName)) {
                     cleanup(files)
                     return error(Response.Status.BAD_REQUEST, "文件名不合法或类型不支持")
@@ -126,9 +129,12 @@ class UploadServer(
                     return error(Response.Status.BAD_REQUEST, "本地曲库已达到 4GB 上限")
                 }
 
-                val title = session.parameters["title"]?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
-                val artist = session.parameters["artist"]?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
-                val lrcName = session.parameters["lrcName"]?.firstOrNull()
+                val title = meta["title"]?.takeIf { it.isNotBlank() }
+                    ?: session.parameters["title"]?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+                val artist = meta["artist"]?.takeIf { it.isNotBlank() }
+                    ?: session.parameters["artist"]?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+                val lrcName = meta["lrcName"]?.takeIf { it.isNotBlank() }
+                    ?: session.parameters["lrcName"]?.firstOrNull()
                 var lrcText = files["lrc"]?.let { path -> decodeLrc(File(path)) }?.takeIf { it.isNotBlank() }
 
                 val lyricsRepository = lyrics
@@ -181,6 +187,18 @@ class UploadServer(
             val utf8 = String(bytes, Charsets.UTF_8)
             if (utf8.contains('�')) String(bytes, charset("GBK")) else utf8
         }.getOrNull()
+
+        /** meta 为纯 ASCII 的 URL 编码 UTF-8，避开 multipart 表单字段的字符集差异。 */
+        private fun parseMeta(raw: String?): Map<String, String> {
+            if (raw.isNullOrBlank()) return emptyMap()
+            return raw.split('&').mapNotNull { part ->
+                val index = part.indexOf('=')
+                if (index <= 0) return@mapNotNull null
+                val key = URLDecoder.decode(part.substring(0, index), "UTF-8")
+                val value = URLDecoder.decode(part.substring(index + 1), "UTF-8")
+                key to value
+            }.toMap()
+        }
 
         private fun cleanup(files: Map<String, String>) {
             files.values.forEach { path -> runCatching { File(path).delete() } }
