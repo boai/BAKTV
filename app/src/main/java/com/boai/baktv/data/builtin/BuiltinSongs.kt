@@ -1,0 +1,160 @@
+package com.boai.baktv.data.builtin
+
+import com.boai.baktv.data.model.LicenseInfo
+import com.boai.baktv.data.model.MediaKind
+import com.boai.baktv.data.model.Song
+import com.boai.baktv.data.model.SongSource
+
+/**
+ * 内置曲库：全部为公有领域/传统作品，由应用内合成器实时生成伴奏与引导旋律。
+ * 歌词只使用传统/佚名/公有领域文本；纯音乐不提供歌词。
+ * 编曲数据在 Task 6 的 SynthSong 中补充。
+ */
+object BuiltinSongs {
+
+    private const val PD = "公有领域"
+
+    val songs: List<Song> = listOf(
+        Song(
+            id = "builtin:twinkle",
+            title = "小星星",
+            artist = "传统儿歌",
+            language = "zh",
+            tags = listOf("儿歌", "经典", "一闪一闪亮晶晶"),
+            durationSec = 58,
+            kind = MediaKind.SYNTH,
+            synthId = "twinkle",
+            license = LicenseInfo(PD, attribution = "旋律：传统法国民谣；中文词：传统佚名"),
+            source = SongSource.BUILTIN,
+            lrc = """
+                [00:00.00]一闪一闪亮晶晶
+                [00:06.00]满天都是小星星
+                [00:12.00]挂在天上放光明
+                [00:18.00]好像许多小眼睛
+                [00:24.00]一闪一闪亮晶晶
+                [00:30.00]满天都是小星星
+            """.trimIndent(),
+        ),
+        Song(
+            id = "builtin:two_tigers",
+            title = "两只老虎",
+            artist = "传统儿歌",
+            language = "zh",
+            tags = listOf("儿歌", "经典"),
+            durationSec = 35,
+            kind = MediaKind.SYNTH,
+            synthId = "two_tigers",
+            license = LicenseInfo(PD, attribution = "旋律：传统法国民谣；中文词：传统佚名"),
+            source = SongSource.BUILTIN,
+            lrc = """
+                [00:00.00]两只老虎，两只老虎
+                [00:08.00]跑得快，跑得快
+                [00:16.00]一只没有眼睛，一只没有尾巴
+                [00:24.00]真奇怪，真奇怪
+            """.trimIndent(),
+        ),
+        Song(
+            id = "builtin:happy_birthday",
+            title = "生日快乐",
+            artist = "传统",
+            language = "zh",
+            tags = listOf("儿歌", "生日"),
+            durationSec = 24,
+            kind = MediaKind.SYNTH,
+            synthId = "happy_birthday",
+            license = LicenseInfo(PD, attribution = "旋律：传统；歌词：通用祝福语"),
+            source = SongSource.BUILTIN,
+            lrc = """
+                [00:00.00]祝你生日快乐
+                [00:06.00]祝你生日快乐
+                [00:12.00]祝你生日快乐
+                [00:18.00]祝你生日快乐
+            """.trimIndent(),
+        ),
+        Song(
+            id = "builtin:farewell",
+            title = "送别",
+            artist = "李叔同",
+            language = "zh",
+            tags = listOf("经典", "学堂乐歌"),
+            durationSec = 60,
+            kind = MediaKind.SYNTH,
+            synthId = "farewell",
+            license = LicenseInfo(PD, attribution = "旋律：John P. Ordway；词：李叔同"),
+            source = SongSource.BUILTIN,
+            lrc = """
+                [00:00.00]长亭外，古道边，芳草碧连天
+                [00:10.00]晚风拂柳笛声残，夕阳山外山
+                [00:20.00]天之涯，地之角，知交半零落
+                [00:30.00]人生难得是欢聚，唯有别离多
+                [00:40.00]长亭外，古道边，芳草碧连天
+                [00:50.00]问君此去几时还，来时莫徘徊
+            """.trimIndent(),
+        ),
+        Song(
+            id = "builtin:jasmine",
+            title = "茉莉花",
+            artist = "江苏民歌",
+            language = "zh",
+            tags = listOf("民歌", "经典"),
+            durationSec = 60,
+            kind = MediaKind.SYNTH,
+            synthId = "jasmine",
+            license = LicenseInfo(PD, attribution = "江苏民歌，传统"),
+            source = SongSource.BUILTIN,
+            lrc = """
+                [00:00.00]好一朵美丽的茉莉花
+                [00:08.00]好一朵美丽的茉莉花
+                [00:16.00]芬芳美丽满枝桠
+                [00:24.00]又香又白人人夸
+                [00:32.00]让我来将你摘下
+                [00:40.00]送给别人家
+                [00:48.00]茉莉花呀茉莉花
+            """.trimIndent(),
+        ),
+        Song(
+            id = "builtin:jingle_bells",
+            title = "Jingle Bells",
+            artist = "James Lord Pierpont",
+            language = "en",
+            tags = listOf("儿歌", "英文", "圣诞"),
+            durationSec = 48,
+            kind = MediaKind.SYNTH,
+            synthId = "jingle_bells",
+            license = LicenseInfo(PD, attribution = "词曲：James Lord Pierpont（1857）"),
+            source = SongSource.BUILTIN,
+            lrc = """
+                [00:00.00]Jingle bells, jingle bells, jingle all the way
+                [00:12.00]Oh what fun it is to ride in a one-horse open sleigh
+                [00:24.00]Jingle bells, jingle bells, jingle all the way
+                [00:36.00]Oh what fun it is to ride in a one-horse open sleigh
+            """.trimIndent(),
+        ),
+        Song(
+            id = "builtin:ode_to_joy",
+            title = "欢乐颂",
+            artist = "贝多芬",
+            language = "纯音乐",
+            tags = listOf("纯音乐", "古典"),
+            durationSec = 40,
+            kind = MediaKind.SYNTH,
+            synthId = "ode_to_joy",
+            license = LicenseInfo(PD, attribution = "曲：贝多芬《第九交响曲》第四乐章主题"),
+            source = SongSource.BUILTIN,
+            lrc = null,
+        ),
+        Song(
+            id = "builtin:greensleeves",
+            title = "绿袖子",
+            artist = "英国传统",
+            language = "纯音乐",
+            tags = listOf("纯音乐", "英文", "古典"),
+            durationSec = 45,
+            kind = MediaKind.SYNTH,
+            synthId = "greensleeves",
+            license = LicenseInfo(PD, attribution = "英国传统民谣"),
+            source = SongSource.BUILTIN,
+            lrc = null,
+        ),
+    )
+}
