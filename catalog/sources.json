@@ -7,8 +7,11 @@
     "karaoke-navideno",
     "karaoke_202101"
   ],
-  "queries": [],
-  "allowAutoDiscovery": false,
+  "queries": [
+    "creator:(\"Residencia Santa María\") AND (title:karaoke OR subject:karaoke)"
+  ],
+  "allowAutoDiscovery": true,
+  "maxNewPerRun": 10,
   "blockedTitleWords": [
     "dvd",
     "vcd",

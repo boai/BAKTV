@@ -9,6 +9,7 @@ import {
   mergeCatalogs,
   buildSong,
   hashFileName,
+  selectNewIdentifiers,
 } from './catalog-lib.mjs'
 
 test('许可白名单允许 PD/CC0/BY，拒绝 NC/ND/未知', () => {
@@ -46,8 +47,12 @@ test('屏蔽商业合辑/成人内容', () => {
   assert.equal(isBlockedTitle('Nude Karaoke'), true)
 })
 
-test('合并去重、保留旧 addedAt 并提升版本', () => {
-  const old = {
+test('自动发现只选择新条目并限制数量', () => {
+  assert.deepEqual(selectNewIdentifiers(['a', 'b'], ['a', 'c', 'd', 'e'], 2), ['c', 'd'])
+  assert.deepEqual(selectNewIdentifiers([], ['a', 'a'], 5), ['a'])
+})
+
+test('合并去重、保留旧 addedAt 并提升版本', () => {  const old = {
     schemaVersion: 1,
     version: 3,
     updatedAt: '2026-01-01T00:00:00Z',
