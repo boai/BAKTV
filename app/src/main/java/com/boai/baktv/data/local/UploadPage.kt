@@ -57,24 +57,33 @@ object UploadPage {
     const progress = document.getElementById('progress');
     const listEl = document.getElementById('list');
 
-    form.addEventListener('submit', function (event) {
+    form.addEventListener('submit', async function (event) {
       event.preventDefault();
       const media = document.getElementById('media').files[0];
       if (!media) { statusEl.textContent = '请选择媒体文件'; return; }
       const lrc = document.getElementById('lrc').files[0];
       const titleInput = document.getElementById('title');
       const artistInput = document.getElementById('artist');
+
+      let lrcBase64 = '';
+      if (lrc) {
+        const bytes = new Uint8Array(await lrc.arrayBuffer());
+        let binary = '';
+        for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+        lrcBase64 = btoa(binary);
+      }
+
       const data = new FormData();
       data.append('media', media);
       data.append('mediaName', media.name);
-      if (lrc) { data.append('lrc', lrc); data.append('lrcName', lrc.name); }
       data.append('title', titleInput.value);
       data.append('artist', artistInput.value);
-      // meta 是纯 ASCII 的 URL 编码 UTF-8，绕开 multipart 表单字段的字符集问题
+      // meta 是纯 ASCII 的 URL 编码 UTF-8；歌词以 base64 放在 meta 里，绕开 multipart 字符集/多文件限制
       const meta = 'mediaName=' + encodeURIComponent(media.name) +
         '&title=' + encodeURIComponent(titleInput.value) +
         '&artist=' + encodeURIComponent(artistInput.value) +
-        '&lrcName=' + encodeURIComponent(lrc ? lrc.name : '');
+        '&lrcName=' + encodeURIComponent(lrc ? lrc.name : '') +
+        '&lrcBase64=' + encodeURIComponent(lrcBase64);
       data.append('meta', meta);
 
       const xhr = new XMLHttpRequest();

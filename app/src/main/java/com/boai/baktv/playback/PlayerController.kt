@@ -8,6 +8,7 @@ import com.boai.baktv.data.model.MediaKind
 import com.boai.baktv.data.model.Song
 import com.boai.baktv.data.queue.QueueStore
 import com.boai.baktv.data.settings.PlayerSettings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -32,8 +33,13 @@ data class PlayerUiState(
 )
 
 /**
- * 播放协调器：负责选引擎、加载歌词、8 秒自动下一首、队列联动与“继续欢唱”位置。
- * 纯 Kotlin 逻辑，引擎通过 EngineFactory 注入，便于单测。
+ * 播放协调器：选引擎、加载歌词、8 秒自动下一首、队列联动与“继续欢唱”位置。
+ *
+ * 并发约定：
+ * - 每次新的播放请求递增 generation；旧请求在每次挂起点后检查 generation，过期即退出；
+ * - CancellationException 永不吞掉；
+ * - 释放引擎时只释放本次请求创建/持有的实例，避免旧请求释放新引擎；
+ * - 内置曲目和视频不访问 LRCLIB；其余无歌词曲目在播放开始后后台拉取歌词。
  */
 class PlayerController(
     private val queue: QueueStore,
@@ -51,32 +57,29 @@ class PlayerController(
     private var engine: PlaybackEngine? = null
     private var engineJob: Job? = null
     private var playJob: Job? = null
+    private var lyricsJob: Job? = null
     private var autoNextJob: Job? = null
     private var currentSong: Song? = null
+    private var generation = 0
 
-    /** 立即演唱某首歌；startAtMs 用于“继续欢唱”恢复进度。 */
     fun playSong(song: Song, startAtMs: Long = 0L) {
-        cancelAutoNext()
-        playJob?.cancel()
-        playJob = scope.launch { loadAndPlay(song, startAtMs) }
+        val gen = beginRequest()
+        playJob = scope.launch { loadAndPlay(song, startAtMs, gen) }
     }
 
     fun resumeContinue(song: Song, positionMs: Long) = playSong(song, positionMs)
 
-    /** 从已点队首开始。 */
     fun startQueue() {
-        cancelAutoNext()
-        playJob?.cancel()
+        val gen = beginRequest()
         playJob = scope.launch {
-            if (!playNextFromQueue()) markCompleted()
+            if (!playNextFromQueue(gen)) markCompleted(gen)
         }
     }
 
     fun next() {
-        cancelAutoNext()
-        playJob?.cancel()
+        val gen = beginRequest()
         playJob = scope.launch {
-            if (!playNextFromQueue()) markCompleted()
+            if (!playNextFromQueue(gen)) markCompleted(gen)
         }
     }
 
@@ -103,10 +106,19 @@ class PlayerController(
         _uiState.update { it.copy(melodyEnabled = enabled) }
     }
 
+    /** 退出演唱页：停止所有请求并释放 PCM/ExoPlayer，避免后台出声。 */
     fun stop() {
-        cancelAutoNext()
-        engine?.pause()
+        generation += 1
+        autoNextJob?.cancel()
+        autoNextJob = null
+        lyricsJob?.cancel()
+        lyricsJob = null
+        playJob?.cancel()
+        playJob = null
         saveContinue()
+        releaseEngine()
+        currentSong = null
+        _uiState.value = PlayerUiState()
     }
 
     fun cancelAutoNext() {
@@ -118,39 +130,66 @@ class PlayerController(
     fun exoPlayer(): ExoPlayer? = (engine as? MediaPlayerEngine)?.exoPlayer
 
     fun release() {
-        cancelAutoNext()
+        generation += 1
+        autoNextJob?.cancel()
+        autoNextJob = null
+        lyricsJob?.cancel()
+        lyricsJob = null
         playJob?.cancel()
+        playJob = null
         releaseEngine()
         currentSong = null
+        _uiState.value = PlayerUiState()
     }
 
-    private suspend fun loadAndPlay(song: Song, startAtMs: Long) {
+    private fun beginRequest(): Int {
+        generation += 1
+        autoNextJob?.cancel()
+        autoNextJob = null
+        lyricsJob?.cancel()
+        lyricsJob = null
+        playJob?.cancel()
+        playJob = null
+        _uiState.update { it.copy(autoNextRemainingSec = null) }
+        return generation
+    }
+
+    private suspend fun loadAndPlay(song: Song, startAtMs: Long, gen: Int) {
+        if (gen != generation) return
         releaseEngine()
+        if (gen != generation) return
+
         currentSong = song
+        val immediateLyrics = song.lrc?.let { LrcParser.parse(it) } ?: emptyList()
         _uiState.value = PlayerUiState(
             song = song,
             status = PlaybackStatus.PREPARING,
             durationMs = (song.durationSec ?: 0) * 1000L,
+            lyrics = immediateLyrics,
         )
 
-        val lyrics = runCatching {
-            song.lrc?.let { LrcParser.parse(it) } ?: lyricsProvider.lyricsFor(song)
-        }.getOrDefault(emptyList())
-        _uiState.update { it.copy(lyrics = lyrics) }
-
         val newEngine = engineFactory.create(song)
+        if (gen != generation) {
+            newEngine.release()
+            return
+        }
         engine = newEngine
-        attachEngine(newEngine)
+        attachEngine(newEngine, gen)
 
-        val melody = runCatching { settings.defaultMelody.first() }.getOrDefault(true)
+        val melody = attempt { settings.defaultMelody.first() }.getOrDefault(true)
+        if (gen != generation) {
+            newEngine.release()
+            return
+        }
         newEngine.setMelodyEnabled(melody)
 
-        val prepared = runCatching { newEngine.prepare(song) }
+        val prepared = attempt { newEngine.prepare(song) }
+        if (gen != generation) {
+            newEngine.release()
+            return
+        }
         if (prepared.isFailure) {
-            engineJob?.cancel()
-            engineJob = null
-            engine?.release()
-            engine = null
+            detachAndRelease(newEngine)
             _uiState.update {
                 it.copy(
                     status = PlaybackStatus.ERROR,
@@ -159,15 +198,30 @@ class PlayerController(
             }
             return
         }
-        if (startAtMs > 0L) runCatching { newEngine.seekTo(startAtMs) }
+        if (startAtMs > 0L) attempt { newEngine.seekTo(startAtMs) }
+        if (gen != generation) {
+            newEngine.release()
+            return
+        }
         newEngine.play()
-        runCatching { settings.setContinue(song.id, startAtMs) }
+        scope.launch { attempt { settings.setContinue(song.id, startAtMs) } }
+
+        // 歌词不阻塞播放：内置合成与视频不查 LRCLIB，其余无歌词曲目后台拉取
+        if (song.lrc == null && song.kind != MediaKind.SYNTH && song.kind != MediaKind.VIDEO) {
+            lyricsJob = scope.launch {
+                val lyrics = attempt { lyricsProvider.lyricsFor(song) }.getOrDefault(emptyList())
+                if (gen == generation && lyrics.isNotEmpty()) {
+                    _uiState.update { it.copy(lyrics = lyrics) }
+                }
+            }
+        }
     }
 
-    private fun attachEngine(newEngine: PlaybackEngine) {
+    private fun attachEngine(newEngine: PlaybackEngine, gen: Int) {
         engineJob?.cancel()
         engineJob = scope.launch {
             newEngine.state.collect { state ->
+                if (gen != generation) return@collect
                 _uiState.update { current ->
                     current.copy(
                         song = state.song ?: current.song,
@@ -178,7 +232,7 @@ class PlayerController(
                         error = state.error ?: current.error,
                     )
                 }
-                if (state.status == PlaybackStatus.ENDED) onEnded()
+                if (state.status == PlaybackStatus.ENDED) onEnded(gen)
                 if (state.status == PlaybackStatus.ERROR) {
                     _uiState.update { it.copy(error = state.error ?: "播放失败") }
                 }
@@ -186,33 +240,37 @@ class PlayerController(
         }
     }
 
-    private fun onEnded() {
-        if (_uiState.value.completed || autoNextJob?.isActive == true) return
+    private fun onEnded(gen: Int) {
+        if (gen != generation || _uiState.value.completed || autoNextJob?.isActive == true) return
         if (queue.entries.value.isEmpty()) {
-            markCompleted()
+            markCompleted(gen)
             return
         }
         autoNextJob = scope.launch {
             val seconds = (autoNextDelayMs / 1000L).toInt().coerceAtLeast(1)
             for (remaining in seconds downTo 1) {
+                if (gen != generation) return@launch
                 _uiState.update { it.copy(autoNextRemainingSec = remaining) }
                 delay(1000L)
             }
+            if (gen != generation) return@launch
             _uiState.update { it.copy(autoNextRemainingSec = null) }
-            if (!playNextFromQueue()) markCompleted()
+            if (!playNextFromQueue(gen)) markCompleted(gen)
         }
     }
 
-    private suspend fun playNextFromQueue(): Boolean {
+    private suspend fun playNextFromQueue(gen: Int): Boolean {
         while (true) {
+            if (gen != generation) return false
             val entry = queue.popNext() ?: return false
             val song = catalog.findById(entry.songId) ?: continue
-            loadAndPlay(song, 0L)
+            loadAndPlay(song, 0L, gen)
             return true
         }
     }
 
-    private fun markCompleted() {
+    private fun markCompleted(gen: Int) {
+        if (gen != generation) return
         _uiState.update {
             it.copy(
                 status = PlaybackStatus.ENDED,
@@ -220,14 +278,27 @@ class PlayerController(
                 autoNextRemainingSec = null,
             )
         }
+        currentSong?.let { song ->
+            scope.launch { attempt { settings.setContinue(song.id, 0L) } }
+        }
         engine?.pause()
     }
 
     private fun saveContinue(positionMs: Long = _uiState.value.positionMs) {
         val song = currentSong ?: return
-        scope.launch {
-            runCatching { settings.setContinue(song.id, positionMs) }
+        val duration = _uiState.value.durationMs
+        val atEnd = _uiState.value.completed || (duration > 0L && positionMs >= duration - 1_500L)
+        val savePosition = if (atEnd) 0L else positionMs.coerceAtLeast(0L)
+        scope.launch { attempt { settings.setContinue(song.id, savePosition) } }
+    }
+
+    private fun detachAndRelease(target: PlaybackEngine) {
+        if (engine === target) {
+            engineJob?.cancel()
+            engineJob = null
+            engine = null
         }
+        target.release()
     }
 
     private fun releaseEngine() {
@@ -235,5 +306,13 @@ class PlayerController(
         engineJob = null
         engine?.release()
         engine = null
+    }
+
+    private suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Throwable) {
+        Result.failure(error)
     }
 }

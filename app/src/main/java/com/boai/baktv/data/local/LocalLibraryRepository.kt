@@ -62,6 +62,19 @@ class LocalLibraryRepository(
             mediaTemp.copyTo(target, overwrite = true)
             mediaTemp.delete()
 
+            val newSize = target.length()
+            if (newSize > UploadValidator.MAX_FILE_BYTES) {
+                target.delete()
+                throw IllegalArgumentException("单个文件超过 500MB")
+            }
+            val currentBytes = readIndex()
+                .filter { File(directory, it.fileName).exists() }
+                .sumOf { File(directory, it.fileName).length() }
+            if (currentBytes + newSize > UploadValidator.MAX_TOTAL_BYTES) {
+                target.delete()
+                throw IllegalArgumentException("本地曲库已达到 4GB 上限")
+            }
+
             val info = runCatching { reader.read(target) }.getOrNull()
             val parsed = FileNameParser.parse(originalName)
             val resolvedTitle = title?.trim()?.takeIf { it.isNotEmpty() }

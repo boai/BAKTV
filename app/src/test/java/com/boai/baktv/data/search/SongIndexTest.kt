@@ -18,6 +18,31 @@ class SongIndexTest {
     private fun index() = SongIndex().index(listOf(song))
 
     @Test
+    fun `歌手拼音首字母与全拼可被搜索`() {
+        val artistSong = Song(
+            id = "a1",
+            title = "说好的幸福呢",
+            artist = "周杰伦",
+            source = SongSource.ONLINE,
+        )
+        val indexed = SongIndex().index(listOf(artistSong))
+        assertEquals(listOf(artistSong), SongIndex().search(indexed, "zjl"))
+        assertEquals(listOf(artistSong), SongIndex().search(indexed, "zhoujielun"))
+    }
+
+    @Test
+    fun `内置曲目歌手李叔同首字母`() {
+        val artistSong = Song(
+            id = "b1",
+            title = "送别",
+            artist = "李叔同",
+            source = SongSource.BUILTIN,
+        )
+        val indexed = SongIndex().index(listOf(artistSong))
+        assertEquals(listOf(artistSong), SongIndex().search(indexed, "lst"))
+    }
+
+    @Test
     fun `拼音首字母、全拼、中文与标签都能命中`() {
         assertEquals(listOf(song), SongIndex().search(index(), "ysysljj"))
         assertEquals(listOf(song), SongIndex().search(index(), "xiaoxingxing"))

@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,6 +31,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -55,9 +59,17 @@ fun SettingsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val refreshFocus = remember { FocusRequester() }
     var confirmClear by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    DisposableEffect(Unit) {
-        onDispose { viewModel.stopUploadServer() }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) viewModel.stopUploadServer()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.stopUploadServer()
+        }
     }
     LaunchedEffect(Unit) {
         runCatching { refreshFocus.requestFocus() }
@@ -185,6 +197,14 @@ private fun LocalSection(
     onClearLocal: () -> Unit,
 ) {
     SectionTitle("本地曲库")
+    val fallbackFocus = remember { FocusRequester() }
+    var previousLocalCount by remember { mutableIntStateOf(state.localCount) }
+    LaunchedEffect(state.localCount) {
+        if (state.localCount < previousLocalCount) {
+            runCatching { fallbackFocus.requestFocus() }
+        }
+        previousLocalCount = state.localCount
+    }
     Text(
         text = "${state.localCount} 首 · 占用 ${formatBytes(state.localBytes)}",
         style = MaterialTheme.typography.bodyMedium,
@@ -195,6 +215,7 @@ private fun LocalSection(
         FocusableButton(
             label = if (state.upload.running) "停止上传服务" else "开启上传服务",
             onClick = if (state.upload.running) onStopServer else onStartServer,
+            modifier = Modifier.focusRequester(fallbackFocus),
         )
         FocusableButton(
             label = if (confirmClear) "再按一次清空" else "清空本地曲库",

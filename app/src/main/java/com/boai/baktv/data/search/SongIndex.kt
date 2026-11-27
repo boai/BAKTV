@@ -10,6 +10,8 @@ data class IndexedSong(
     val artistNorm: String,
     val pinyin: String,
     val initials: String,
+    val artistPinyin: String,
+    val artistInitials: String,
     val tagText: String,
 )
 
@@ -28,6 +30,8 @@ class SongIndex {
             artistNorm = normalize(song.artist),
             pinyin = Pinyin.full(song.title),
             initials = Pinyin.initials(song.title),
+            artistPinyin = Pinyin.full(song.artist),
+            artistInitials = Pinyin.initials(song.artist),
             tagText = buildString {
                 append(normalize(tags))
                 append(' ')
@@ -46,7 +50,11 @@ class SongIndex {
             val scores = tokens.map { score(item, it) }
             if (scores.any { it == 0 }) null else item to scores.sum()
         }
-            .sortedWith(compareByDescending<Pair<IndexedSong, Int>> { it.second }.thenBy { it.first.song.title })
+            .sortedWith(
+                compareByDescending<Pair<IndexedSong, Int>> { it.second }
+                    .thenByDescending { it.first.song.addedAt ?: "" }
+                    .thenBy { it.first.song.title },
+            )
             .map { it.first.song }
     }
 
@@ -57,6 +65,8 @@ class SongIndex {
             item.initials.startsWith(needle) -> 100
             item.pinyin.startsWith(needle) -> 90
             item.titleNorm.startsWith(needle) -> 80
+            item.artistInitials.startsWith(needle) -> 70
+            item.artistPinyin.startsWith(needle) -> 65
             item.titleNorm.contains(needle) -> 60
             item.artistNorm.contains(needle) -> 40
             item.tagText.contains(needle) -> 20
