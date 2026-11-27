@@ -15,6 +15,7 @@ import {
   licenseAllowed,
   mediaRank,
   mergeCatalogs,
+  selectNewIdentifiers,
   writeAttributions,
 } from './catalog-lib.mjs'
 
@@ -51,11 +52,44 @@ const existing = (await readJson(catalogPath)) || {
   songs: [],
 }
 const existingById = new Map((existing.songs || []).map((song) => [song.id, song]))
+
+// 自动发现：只从 sources.queries 指定的范围找新条目，仍经过许可/屏蔽词/媒体过滤
+const discoveredIds = []
+if (sources.allowAutoDiscovery !== false) {
+  for (const query of sources.queries || []) {
+    try {
+      const url = 'https://archive.org/advancedsearch.php?q=' + encodeURIComponent(query) +
+        '&fl[]=identifier&rows=50&output=json&sort[]=addeddate%20desc'
+      const data = await getJson(url)
+      for (const doc of data.response?.docs || []) {
+        if (doc.identifier) discoveredIds.push(doc.identifier)
+      }
+    } catch (error) {
+      console.warn(`查询失败：${query} — ${error.message}`)
+    }
+  }
+}
+const knownIdentifiers = [
+  ...(sources.items || []),
+  ...((existing.songs || [])
+    .map((song) => String(song.id || '').split(':')[1])
+    .filter(Boolean)),
+]
+const newIdentifiers = selectNewIdentifiers(
+  knownIdentifiers,
+  discoveredIds,
+  sources.maxNewPerRun ?? 10,
+)
+const identifiers = [...new Set([...(sources.items || []), ...newIdentifiers])]
+if (newIdentifiers.length > 0) {
+  console.log(`自动发现新条目：${newIdentifiers.join(', ')}`)
+}
+
 const incoming = []
 const seen = new Set()
 const maxPerItem = sources.maxPerItem ?? 1
 
-for (const identifier of sources.items || []) {
+for (const identifier of identifiers) {
   try {
     const metadata = await getJson(`https://archive.org/metadata/${encodeURIComponent(identifier)}`)
     const meta = metadata.metadata || {}

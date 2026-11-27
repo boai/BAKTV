@@ -78,6 +78,18 @@ export function hashFileName(name) {
   return createHash('sha1').update(String(name)).digest('hex').slice(0, 12)
 }
 
+/** 从查询结果里挑出尚未收录的条目，限制每次新增数量。 */
+export function selectNewIdentifiers(knownIdentifiers, foundIdentifiers, maxNew = 10) {
+  const known = new Set(knownIdentifiers || [])
+  const result = []
+  for (const id of foundIdentifiers || []) {
+    if (!id || known.has(id) || result.includes(id)) continue
+    result.push(id)
+    if (result.length >= maxNew) break
+  }
+  return result
+}
+
 const VIDEO_EXT = /\.(mp4|m4v|webm|ogv)$/i
 const AUDIO_EXT = /\.(mp3|ogg|m4a)$/i
 

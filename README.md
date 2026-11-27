@@ -73,7 +73,7 @@ APK 不提交仓库；GitHub Actions 会把 debug APK 作为构建产物上传�
 
 - 目录：`catalog/catalog.json`；来源：`catalog/sources.json`（人工核验条目）。
 - 当前种子为 6 条社区上传、许可为 CC0/公有领域标记的卡拉 OK 视频（来源：Internet Archive，见 `catalog/ATTRIBUTIONS.md`）。
-- 自动更新脚本只接受 PD / CC0 / CC BY / CC BY-SA，拒绝 NC/ND、商业 DVD/VCD/激光碟与可疑内容；应用内展示许可与来源。
+- 自动更新脚本只接受 PD / CC0 / CC BY / CC BY-SA，拒绝 NC/ND、商业 DVD/VCD/激光碟与可疑内容；应用内展示许可与来源。脚本会按 `catalog/sources.json` 的 `queries` 自动发现同一社区上传者的新条目（仍经过许可/屏蔽词/媒体格式过滤），也可手动添加 `items`。
 - **在线内容有限**：当红流行歌没有开放许可，无法合法内置或自动抓取；请用本地导入添加你拥有的歌曲。
 - 播放 Archive.org 媒体需要电视能访问该站点；如直连不通，请开启 Clash/代理（作者自用 `tv-clash` 技能）。
 - 在线目录通过 GitHub raw 拉取，**仓库必须公开**；否则会回退到 APK 内置目录并提示 404。
@@ -90,7 +90,7 @@ APK 不提交仓库；GitHub Actions 会把 debug APK 作为构建产物上传�
 
 ## 自动更新
 
-- `.github/workflows/update-catalog.yml`：每日 03:17 UTC + 手动触发；运行脚本、测试、校验，变更时提交 `catalog/catalog.json` 与 `catalog/ATTRIBUTIONS.md`。
+- `.github/workflows/update-catalog.yml`：每日 03:17 UTC + 手动触发；运行脚本、测试、校验，变更时提交 `catalog/catalog.json` 与 `catalog/ATTRIBUTIONS.md`。脚本会刷新人工种子，并自动发现 `sources.queries` 范围内的新条目（每次最多 `maxNewPerRun` 条）。
 - 应用侧：启动时距上次检查超过 6 小时则后台拉取；WorkManager 每日检查；设置页可手动「检查更新」。拉取顺序为 `main` → `develop`，失败保留缓存/内置目录。
 - **启用每日自动运行**：
   1. 在 GitHub 把仓库 `boai/BAKTV` 设为 Public（应用匿名拉取 raw 目录的前提）。
