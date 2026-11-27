@@ -13,14 +13,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,11 +54,25 @@ fun HomeScreen(
     onContinue: (Song, Long) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val firstFocus = remember { FocusRequester() }
+    val initialFocus = remember { FocusRequester() }
+    val listState = rememberLazyListState()
+    var revealedTop by remember { mutableStateOf(false) }
+    val focusKey = state.continueSong?.id
+        ?: state.newest.firstOrNull()?.id
+        ?: state.builtin.firstOrNull()?.id
 
-    LaunchedEffect(state.builtin.size) {
-        if (state.builtin.isNotEmpty()) {
-            runCatching { firstFocus.requestFocus() }
+    LaunchedEffect(focusKey) {
+        if (focusKey != null) {
+            runCatching { initialFocus.requestFocus() }
+        }
+    }
+
+    // 在线数据可能在首帧之后才到达；插入新行时滚回顶部，避免把“最新加入”顶到屏幕外
+    LaunchedEffect(state.newest.size, state.continueSong?.id) {
+        if (!revealedTop && (state.newest.isNotEmpty() || state.continueSong != null)) {
+            revealedTop = true
+            runCatching { listState.scrollToItem(0) }
+            runCatching { initialFocus.requestFocus() }
         }
     }
 
@@ -114,6 +132,7 @@ fun HomeScreen(
             }
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 48.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
@@ -124,12 +143,18 @@ fun HomeScreen(
                             song = song,
                             positionMs = state.continuePositionMs,
                             onContinue = onContinue,
+                            focusRequester = initialFocus,
                         )
                     }
                 }
                 if (state.newest.isNotEmpty()) {
                     item("newest") {
-                        SectionRow("最新加入", state.newest, onPlaySong)
+                        SectionRow(
+                            title = "最新加入",
+                            songs = state.newest,
+                            onSongClick = onPlaySong,
+                            firstFocusRequester = if (state.continueSong == null) initialFocus else null,
+                        )
                     }
                 }
                 item("builtin") {
@@ -137,7 +162,11 @@ fun HomeScreen(
                         title = "内置金曲",
                         songs = state.builtin,
                         onSongClick = onPlaySong,
-                        firstFocusRequester = firstFocus,
+                        firstFocusRequester = if (state.continueSong == null && state.newest.isEmpty()) {
+                            initialFocus
+                        } else {
+                            null
+                        },
                     )
                 }
                 if (state.online.isNotEmpty()) {
@@ -169,10 +198,13 @@ private fun ContinueCard(
     song: Song,
     positionMs: Long,
     onContinue: (Song, Long) -> Unit,
+    focusRequester: FocusRequester? = null,
 ) {
     FocusableSurface(
         onClick = { onContinue(song, positionMs) },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 18.dp),
     ) {
         Row(
