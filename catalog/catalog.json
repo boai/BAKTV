@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "version": 2,
+  "updatedAt": "2026-11-27T16:42:43.630Z",
+  "songs": [
+    {
+      "id": "ia:karaoke-2_202608:9fbdd57722e7",
+      "title": "Karaoke (tercer campo de servicio Maristas 2026)",
+      "artist": "Residencia Santa María",
+      "language": "spa",
+      "tags": [
+        "在线",
+        "卡拉OK",
+        "视频"
+      ],
+      "durationSec": 1767,
+      "kind": "VIDEO",
+      "mediaUrl": "https://archive.org/download/karaoke-2_202608/Karaoke%202.mp4",
+      "coverUrl": "https://archive.org/services/img/karaoke-2_202608",
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attribution": "Residencia Santa María · CC0 1.0"
+      },
+      "source": "ONLINE",
+      "sourceUrl": "https://archive.org/details/karaoke-2_202608",
+      "addedAt": "2026-11-27"
+    },
+    {
+      "id": "ia:karaoke_202604:e0fd39ed7a78",
+      "title": "Karaoke (Navidad 2025)",
+      "artist": "Residencia Santa María",
+      "language": "spa",
+      "tags": [
+        "在线",
+        "卡拉OK",
+        "视频"
+      ],
+      "durationSec": 2385,
+      "kind": "VIDEO",
+      "mediaUrl": "https://archive.org/download/karaoke_202604/Karaoke.mp4",
+      "coverUrl": "https://archive.org/services/img/karaoke_202604",
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attribution": "Residencia Santa María · CC0 1.0"
+      },
+      "source": "ONLINE",
+      "sourceUrl": "https://archive.org/details/karaoke_202604",
+      "addedAt": "2026-11-27"
+    },
+    {
+      "id": "ia:karaoke_202608:e0fd39ed7a78",
+      "title": "Karaoke (Segundo campo de servicio de Maristas)",
+      "artist": "Residencia Santa María",
+      "language": "spa",
+      "tags": [
+        "在线",
+        "卡拉OK",
+        "视频"
+      ],
+      "durationSec": 1678,
+      "kind": "VIDEO",
+      "mediaUrl": "https://archive.org/download/karaoke_202608/Karaoke.mp4",
+      "coverUrl": "https://archive.org/services/img/karaoke_202608",
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attribution": "Residencia Santa María · CC0 1.0"
+      },
+      "source": "ONLINE",
+      "sourceUrl": "https://archive.org/details/karaoke_202608",
+      "addedAt": "2026-11-27"
+    },
+    {
+      "id": "ia:karaoke-navideno_202502:46439efd2d54",
+      "title": "Karaoke Navideño 2024-2025",
+      "artist": "Residencia Santa María",
+      "language": "spa",
+      "tags": [
+        "在线",
+        "卡拉OK",
+        "视频"
+      ],
+      "durationSec": 736,
+      "kind": "VIDEO",
+      "mediaUrl": "https://archive.org/download/karaoke-navideno_202502/Karaoke%20navide%C3%B1o.mp4",
+      "coverUrl": "https://archive.org/services/img/karaoke-navideno_202502",
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attribution": "Residencia Santa María · CC0 1.0"
+      },
+      "source": "ONLINE",
+      "sourceUrl": "https://archive.org/details/karaoke-navideno_202502",
+      "addedAt": "2026-11-27"
+    },
+    {
+      "id": "ia:karaoke-navideno:46439efd2d54",
+      "title": "Karaoke navideño",
+      "artist": "Residencia Santa María",
+      "language": "spa",
+      "tags": [
+        "在线",
+        "卡拉OK",
+        "视频"
+      ],
+      "durationSec": 615,
+      "kind": "VIDEO",
+      "mediaUrl": "https://archive.org/download/karaoke-navideno/Karaoke%20navide%C3%B1o.mp4",
+      "coverUrl": "https://archive.org/services/img/karaoke-navideno",
+      "license": {
+        "name": "CC0 1.0",
+        "url": "http://creativecommons.org/publicdomain/zero/1.0/",
+        "attribution": "Residencia Santa María · CC0 1.0"
+      },
+      "source": "ONLINE",
+      "sourceUrl": "https://archive.org/details/karaoke-navideno",
+      "addedAt": "2026-11-27"
+    },
+    {
+      "id": "ia:karaoke_202101:08ac6b240824",
+      "title": "Karaoke",
+      "artist": "Residencia Santa María",
+      "language": "spa",
+      "tags": [
+        "在线",
+        "卡拉OK",
+        "视频"
+      ],
+      "durationSec": 309,
+      "kind": "VIDEO",
+      "mediaUrl": "https://archive.org/download/karaoke_202101/Karaoke.ia.mp4",
+      "coverUrl": "https://archive.org/services/img/karaoke_202101",
+      "license": {
+        "name": "公有领域标记 1.0",
+        "url": "http://creativecommons.org/publicdomain/mark/1.0/",
+        "attribution": "Residencia Santa María · 公有领域标记 1.0"
+      },
+      "source": "ONLINE",
+      "sourceUrl": "https://archive.org/details/karaoke_202101",
+      "addedAt": "2026-11-27"
+    }
+  ]
+}
