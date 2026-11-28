@@ -116,6 +116,7 @@ fun SettingsScreen(
                     refreshFocus = refreshFocus,
                     onRefresh = viewModel::refreshCatalog,
                     onToggleAutoCheck = viewModel::toggleAutoCheck,
+                    onClearOverride = viewModel::clearCatalogUrlOverride,
                 )
             }
             item("local") {
@@ -151,6 +152,7 @@ private fun CatalogSection(
     refreshFocus: FocusRequester,
     onRefresh: () -> Unit,
     onToggleAutoCheck: () -> Unit,
+    onClearOverride: () -> Unit,
 ) {
     SectionTitle("曲库")
     val status = state.catalogStatus
@@ -184,6 +186,17 @@ private fun CatalogSection(
             style = MaterialTheme.typography.bodySmall,
             color = BaktvTextSecondary,
         )
+    }
+    state.catalogUrlOverride?.let { overrideUrl ->
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "当前使用自定义目录（调试）：$overrideUrl",
+            style = MaterialTheme.typography.bodySmall,
+            color = BaktvTextSecondary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        FocusableButton("清除目录覆盖", onClearOverride)
     }
 }
 
