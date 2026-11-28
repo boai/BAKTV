@@ -27,6 +27,7 @@ data class SettingsUiState(
     val autoCheck: Boolean = true,
     val defaultMelody: Boolean = true,
     val upload: UploadUiState = UploadUiState(),
+    val catalogUrlOverride: String? = null,
 ) {
     val localCount: Int get() = localSongs.size
 }
@@ -37,25 +38,34 @@ class SettingsViewModel(private val container: AppContainer) {
     private var server: UploadServer? = null
 
     val state: StateFlow<SettingsUiState> = combine(
-        container.catalog.status,
-        container.localLibrary.songs,
-        container.settings.autoCheck,
-        container.settings.defaultMelody,
-        upload,
-    ) { status, localSongs, autoCheck, defaultMelody, uploadState ->
-        SettingsUiState(
-            catalogStatus = status,
-            localSongs = localSongs,
-            localBytes = container.localLibrary.totalBytes(),
-            autoCheck = autoCheck,
-            defaultMelody = defaultMelody,
-            upload = uploadState,
-        )
+        combine(
+            container.catalog.status,
+            container.localLibrary.songs,
+            container.settings.autoCheck,
+            container.settings.defaultMelody,
+            upload,
+        ) { status, localSongs, autoCheck, defaultMelody, uploadState ->
+            SettingsUiState(
+                catalogStatus = status,
+                localSongs = localSongs,
+                localBytes = container.localLibrary.totalBytes(),
+                autoCheck = autoCheck,
+                defaultMelody = defaultMelody,
+                upload = uploadState,
+            )
+        },
+        container.settings.catalogUrlOverride,
+    ) { base, overrideUrl ->
+        base.copy(catalogUrlOverride = overrideUrl)
     }.stateIn(
         scope = container.scope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = SettingsUiState(),
     )
+
+    fun clearCatalogUrlOverride() {
+        container.scope.launch { container.settings.setCatalogUrlOverride(null) }
+    }
 
     fun refreshCatalog() {
         container.scope.launch { container.catalog.refresh(force = true) }

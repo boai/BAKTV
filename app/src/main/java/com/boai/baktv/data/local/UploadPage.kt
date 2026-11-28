@@ -33,10 +33,10 @@ object UploadPage {
 </head>
 <body>
   <h1>BAKTV 歌曲上传</h1>
-  <p>上传音频或 MV；文件名建议「歌手 - 歌名」。可同时选择同名 LRC 歌词（支持 UTF-8/GBK）。没有歌词时会尝试自动匹配。</p>
+  <p>上传音频或 MV；文件名建议「歌手 - 歌名」。可多选媒体（逐个上传）；单选时可同时上传 LRC 歌词（支持 UTF-8/GBK）。没有歌词时会尝试自动匹配。</p>
   <form id="form">
-    <label>媒体文件（mp3 / m4a / ogg / wav / flac / mp4 / mkv 等）</label>
-    <input type="file" id="media" accept=".mp3,.m4a,.aac,.ogg,.opus,.wav,.flac,.mp4,.mkv,.webm,.mov" required>
+    <label>媒体文件（可多选：mp3 / m4a / ogg / wav / flac / mp4 / mkv 等）</label>
+    <input type="file" id="media" accept=".mp3,.m4a,.aac,.ogg,.opus,.wav,.flac,.mp4,.mkv,.webm,.mov" multiple required>
     <label>歌词文件（可选，.lrc）</label>
     <input type="file" id="lrc" accept=".lrc">
     <label>歌名（可选）</label>
@@ -57,53 +57,71 @@ object UploadPage {
     const progress = document.getElementById('progress');
     const listEl = document.getElementById('list');
 
+    async function readFileBase64(file) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+      return btoa(binary);
+    }
+
+    function uploadOne(file, title, artist, lrcBase64, lrcName) {
+      return new Promise(function (resolve, reject) {
+        const data = new FormData();
+        data.append('media', file);
+        data.append('mediaName', file.name);
+        data.append('title', title);
+        data.append('artist', artist);
+        // meta 是纯 ASCII 的 URL 编码 UTF-8；歌词以 base64 放在 meta 里
+        const meta = 'mediaName=' + encodeURIComponent(file.name) +
+          '&title=' + encodeURIComponent(title) +
+          '&artist=' + encodeURIComponent(artist) +
+          '&lrcName=' + encodeURIComponent(lrcName || '') +
+          '&lrcBase64=' + encodeURIComponent(lrcBase64 || '');
+        data.append('meta', meta);
+
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', BASE + '/upload');
+        xhr.upload.onprogress = function (e) {
+          if (e.lengthComputable) progress.value = Math.round(e.loaded * 100 / e.total);
+        };
+        xhr.onload = function () {
+          if (xhr.status === 200) resolve(xhr.responseText);
+          else reject(new Error(xhr.responseText));
+        };
+        xhr.onerror = function () { reject(new Error('网络错误，请确认手机与电视在同一 Wi-Fi')); };
+        xhr.send(data);
+      });
+    }
+
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
-      const media = document.getElementById('media').files[0];
-      if (!media) { statusEl.textContent = '请选择媒体文件'; return; }
+      const files = Array.from(document.getElementById('media').files);
+      if (!files.length) { statusEl.textContent = '请选择媒体文件'; return; }
+      const single = files.length === 1;
       const lrc = document.getElementById('lrc').files[0];
       const titleInput = document.getElementById('title');
       const artistInput = document.getElementById('artist');
-
+      const title = single ? titleInput.value : '';
+      const artist = single ? artistInput.value : '';
+      const lrcName = single && lrc ? lrc.name : '';
       let lrcBase64 = '';
-      if (lrc) {
-        const bytes = new Uint8Array(await lrc.arrayBuffer());
-        let binary = '';
-        for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-        lrcBase64 = btoa(binary);
+      if (single && lrc) {
+        lrcBase64 = await readFileBase64(lrc);
       }
 
-      const data = new FormData();
-      data.append('media', media);
-      data.append('mediaName', media.name);
-      data.append('title', titleInput.value);
-      data.append('artist', artistInput.value);
-      // meta 是纯 ASCII 的 URL 编码 UTF-8；歌词以 base64 放在 meta 里，绕开 multipart 字符集/多文件限制
-      const meta = 'mediaName=' + encodeURIComponent(media.name) +
-        '&title=' + encodeURIComponent(titleInput.value) +
-        '&artist=' + encodeURIComponent(artistInput.value) +
-        '&lrcName=' + encodeURIComponent(lrc ? lrc.name : '') +
-        '&lrcBase64=' + encodeURIComponent(lrcBase64);
-      data.append('meta', meta);
-
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', BASE + '/upload');
-      xhr.upload.onprogress = function (e) {
-        if (e.lengthComputable) progress.value = Math.round(e.loaded * 100 / e.total);
-      };
-      xhr.onload = function () {
-        if (xhr.status === 200) {
-          statusEl.textContent = '上传成功';
-          form.reset();
+      try {
+        for (let i = 0; i < files.length; i++) {
+          statusEl.textContent = '上传中 ' + (i + 1) + '/' + files.length + '…';
           progress.value = 0;
-          loadList();
-        } else {
-          statusEl.textContent = '上传失败：' + xhr.responseText;
+          await uploadOne(files[i], title, artist, lrcBase64, lrcName);
         }
-      };
-      xhr.onerror = function () { statusEl.textContent = '网络错误，请确认手机与电视在同一 Wi-Fi'; };
-      statusEl.textContent = '上传中…';
-      xhr.send(data);
+        statusEl.textContent = '上传完成（' + files.length + '）';
+        form.reset();
+        progress.value = 0;
+        loadList();
+      } catch (error) {
+        statusEl.textContent = '上传失败：' + (error && error.message ? error.message : error);
+      }
     });
 
     function loadList() {
