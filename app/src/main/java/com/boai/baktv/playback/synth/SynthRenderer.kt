@@ -35,8 +35,8 @@ class SynthRenderer(private val sampleRate: Int = 44100) {
         val frames = ((song.totalBeats.toDouble() * 60.0 / song.bpm) * sampleRate)
             .roundToInt()
             .coerceAtLeast(1)
-        val accompaniment = FloatArray(frames * 2)
-        val melody = FloatArray(frames * 2)
+        // 复用同一缓冲：先旋律→PCM，清空后渲染伴奏，降低 32 位电视上的峰值内存
+        val buffer = FloatArray(frames * 2)
         val framesPerBeat = sampleRate * 60.0 / song.bpm
         val totalEvents = (song.melody.size + song.chords.size).coerceAtLeast(1)
         var processed = 0
@@ -46,7 +46,7 @@ class SynthRenderer(private val sampleRate: Int = 44100) {
             val start = (note.startBeat * framesPerBeat).roundToInt()
             val duration = (note.durationBeats * framesPerBeat).roundToInt().coerceAtLeast(1)
             mixTone(
-                buffer = melody,
+                buffer = buffer,
                 frames = frames,
                 startFrame = start,
                 durationFrames = duration,
@@ -60,6 +60,9 @@ class SynthRenderer(private val sampleRate: Int = 44100) {
             onProgress(processed.toFloat() / totalEvents)
         }
 
+        val melodyPcm = buffer.toPcm16()
+        java.util.Arrays.fill(buffer, 0f)
+
         song.chords.forEach { chord ->
             coroutineContext.ensureActive()
             val start = (chord.startBeat * framesPerBeat).roundToInt()
@@ -67,7 +70,7 @@ class SynthRenderer(private val sampleRate: Int = 44100) {
             val intervals = if (chord.quality == ChordQuality.MINOR) intArrayOf(0, 3, 7) else intArrayOf(0, 4, 7)
             intervals.forEachIndexed { index, interval ->
                 mixTone(
-                    buffer = accompaniment,
+                    buffer = buffer,
                     frames = frames,
                     startFrame = start,
                     durationFrames = duration,
@@ -85,7 +88,7 @@ class SynthRenderer(private val sampleRate: Int = 44100) {
             }
             // 低八度贝斯，略短于和弦，避免糊在一起
             mixTone(
-                buffer = accompaniment,
+                buffer = buffer,
                 frames = frames,
                 startFrame = start,
                 durationFrames = (duration * 0.9).roundToInt().coerceAtLeast(1),
@@ -101,19 +104,19 @@ class SynthRenderer(private val sampleRate: Int = 44100) {
         }
 
         song.drumPattern.kickBeats.forEach { beat ->
-            mixKick(accompaniment, frames, (beat * framesPerBeat).roundToInt())
+            mixKick(buffer, frames, (beat * framesPerBeat).roundToInt())
         }
         song.drumPattern.snareBeats.forEach { beat ->
-            mixSnare(accompaniment, frames, (beat * framesPerBeat).roundToInt(), beat)
+            mixSnare(buffer, frames, (beat * framesPerBeat).roundToInt(), beat)
         }
         song.drumPattern.hatBeats.forEach { beat ->
-            mixHat(accompaniment, frames, (beat * framesPerBeat).roundToInt(), beat)
+            mixHat(buffer, frames, (beat * framesPerBeat).roundToInt(), beat)
         }
         onProgress(1f)
 
         RenderedSynth(
-            accompanimentPcm = accompaniment.toPcm16(),
-            melodyPcm = melody.toPcm16(),
+            accompanimentPcm = buffer.toPcm16(),
+            melodyPcm = melodyPcm,
             sampleRate = sampleRate,
             frameCount = frames,
             durationMs = frames * 1000L / sampleRate,
