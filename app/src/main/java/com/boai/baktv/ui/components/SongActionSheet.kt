@@ -37,9 +37,11 @@ import com.boai.baktv.ui.theme.NeonMagenta
 @Composable
 fun SongActionSheet(
     song: Song,
+    isFavorite: Boolean,
     onDismiss: () -> Unit,
     onAddToQueue: () -> Unit,
     onPlayNow: () -> Unit,
+    onToggleFavorite: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
     val focus = remember { FocusRequester() }
@@ -130,6 +132,8 @@ fun SongActionSheet(
                     )
                     Spacer(Modifier.width(12.dp))
                     FocusableButton("立即演唱", onPlayNow)
+                    Spacer(Modifier.width(12.dp))
+                    FocusableButton(if (isFavorite) "取消收藏" else "收藏", onToggleFavorite)
                     Spacer(Modifier.width(12.dp))
                     FocusableButton("取消", onDismiss)
                     Spacer(Modifier.weight(1f))

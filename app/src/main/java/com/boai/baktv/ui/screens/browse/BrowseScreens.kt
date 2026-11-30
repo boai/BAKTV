@@ -123,7 +123,12 @@ fun ArtistSongsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val songs = remember(state.songs, artist) { songsByArtist(state.songs, artist) }
     BrowseScaffold(title = artist, subtitle = "${songs.size} 首", onBack = onBack) {
-        SongGrid(songs = songs, onPlaySong = onPlaySong, emptyText = "该歌手暂无歌曲")
+        SongGrid(
+            songs = songs,
+            onPlaySong = onPlaySong,
+            emptyText = "该歌手暂无歌曲",
+            favoriteIds = state.favoriteIds.toSet(),
+        )
     }
 }
 
@@ -223,7 +228,12 @@ fun LanguageSongsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val songs = remember(state.songs, category) { songsForLanguage(state.songs, category) }
     BrowseScaffold(title = category.label, subtitle = "${songs.size} 首", onBack = onBack) {
-        SongGrid(songs = songs, onPlaySong = onPlaySong, emptyText = "该分类暂无歌曲")
+        SongGrid(
+            songs = songs,
+            onPlaySong = onPlaySong,
+            emptyText = "该分类暂无歌曲",
+            favoriteIds = state.favoriteIds.toSet(),
+        )
     }
 }
 
@@ -243,7 +253,12 @@ fun CategorySongsScreen(
         CategoryKey.Builtin -> "内置金曲"
     }
     BrowseScaffold(title = title, subtitle = "${songs.size} 首", onBack = onBack) {
-        SongGrid(songs = songs, onPlaySong = onPlaySong, emptyText = "该分类暂无歌曲")
+        SongGrid(
+            songs = songs,
+            onPlaySong = onPlaySong,
+            emptyText = "该分类暂无歌曲",
+            favoriteIds = state.favoriteIds.toSet(),
+        )
     }
 }
 
@@ -263,6 +278,7 @@ fun FavoritesScreen(
             songs = songs,
             onPlaySong = onPlaySong,
             emptyText = "还没有收藏，按歌曲浮层的爱心加入",
+            favoriteIds = state.favoriteIds.toSet(),
         )
     }
 }
@@ -313,6 +329,7 @@ private fun SongGrid(
     songs: List<Song>,
     onPlaySong: (Song) -> Unit,
     emptyText: String,
+    favoriteIds: Set<String> = emptySet(),
 ) {
     if (songs.isEmpty()) {
         EmptyHint(emptyText)
@@ -333,6 +350,7 @@ private fun SongGrid(
                 song = song,
                 onClick = { onPlaySong(song) },
                 focusRequester = if (index == 0) firstFocus else null,
+                isFavorite = song.id in favoriteIds,
             )
         }
     }

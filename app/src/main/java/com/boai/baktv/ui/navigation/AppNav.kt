@@ -79,6 +79,7 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
     val songs by container.catalog.songs.collectAsState()
     val continueId by container.settings.continueSongId.collectAsState(initial = null)
     val continuePosition by container.settings.continuePositionMs.collectAsState(initial = 0L)
+    val favoriteIds by container.favorites.ids.collectAsState(initial = emptyList())
     val continueSong = remember(continueId, songs) { songs.firstOrNull { it.id == continueId } }
     val barUi = nowPlayingBarUi(playerState, queueEntries.size, continueSong, continuePosition)
 
@@ -196,6 +197,7 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
         pendingSong?.let { song ->
             SongActionSheet(
                 song = song,
+                isFavorite = favoriteIds.contains(song.id),
                 onDismiss = { pendingSong = null },
                 onAddToQueue = {
                     container.scope.launch { container.queue.add(song.id) }
@@ -205,6 +207,9 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
                     container.player.playSong(song)
                     pendingSong = null
                     push(Screen.Sing)
+                },
+                onToggleFavorite = {
+                    container.scope.launch { container.favorites.toggle(song.id) }
                 },
             )
         }
