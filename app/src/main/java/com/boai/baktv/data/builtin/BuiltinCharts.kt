@@ -222,6 +222,18 @@ internal object BuiltinCharts {
         n(60, 21.0, 3.0),
     )
 
+    // 兰花花：C 大调五声，2/4，8 小节 × 4 遍；旋律按传统信天游简谱转写
+    private val lanhuahuaFirst = listOf(
+        n(69, 0.0, 0.5), n(71, 0.5, 0.5), n(69, 1.0, 0.25), n(69, 1.25, 0.25), n(67, 1.5, 0.5),
+        n(69, 2.0, 0.5), n(71, 2.5, 0.5), n(69, 3.0, 1.0),
+        n(67, 4.0, 0.5), n(69, 4.5, 0.25), n(64, 4.75, 0.25), n(64, 5.0, 0.5), n(62, 5.5, 0.5),
+        n(60, 6.0, 1.0), n(69, 7.0, 1.0),
+        n(62, 8.0, 0.5), n(64, 8.5, 0.25), n(67, 8.75, 0.25), n(67, 9.0, 0.5), n(67, 9.5, 0.5),
+        n(64, 10.0, 0.5), n(69, 10.5, 0.5), n(67, 11.0, 0.5), n(64, 11.5, 0.5),
+        n(62, 12.0, 0.25), n(64, 12.25, 0.25), n(62, 12.5, 0.25), n(60, 12.75, 0.25), n(69, 13.0, 0.25), n(67, 13.25, 0.75),
+        n(69, 14.0, 2.0),
+    )
+
     // Jingle Bells：C 大调，4 遍
     private val jingleTheme = listOf(
         n(64, 0), n(64, 1), n(64, 2, 2),
@@ -326,6 +338,11 @@ internal object BuiltinCharts {
 
     private val xiaobaicaiProgression = listOf(
         major(60), major(67), major(60), major(60),
+        major(65), major(60), major(67), major(60),
+    )
+
+    private val lanhuahuaProgression = listOf(
+        major(60), major(60), major(67), major(60),
         major(65), major(60), major(67), major(60),
     )
 
@@ -456,6 +473,18 @@ internal object BuiltinCharts {
             melody = xiaobaicaiFirst + repeatAt(xiaobaicaiFirst, 24.0),
             chords = chordBars(xiaobaicaiProgression, 3, 48),
             drumPattern = drumPattern(48, 3, listOf(0), listOf(1, 2), hatStep = 1.0),
+        ),
+        "lanhuahua" to SynthSong(
+            id = "lanhuahua",
+            bpm = 76,
+            beatsPerBar = 2,
+            totalBeats = 64,
+            melody = lanhuahuaFirst +
+                repeatAt(lanhuahuaFirst, 16.0) +
+                repeatAt(lanhuahuaFirst, 32.0) +
+                repeatAt(lanhuahuaFirst, 48.0),
+            chords = chordBars(lanhuahuaProgression, 2, 64),
+            drumPattern = drumPattern(64, 2, listOf(0), listOf(1)),
         ),
         "jingle_bells" to SynthSong(
             id = "jingle_bells",
