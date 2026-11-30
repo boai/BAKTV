@@ -2,28 +2,41 @@ package com.boai.baktv.ui.screens.sing
 
 import android.app.Activity
 import android.view.WindowManager
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +55,7 @@ import com.boai.baktv.data.model.Song
 import com.boai.baktv.playback.PlaybackStatus
 import com.boai.baktv.playback.PlayerUiState
 import com.boai.baktv.ui.components.FocusableButton
+import com.boai.baktv.ui.components.FocusableSurface
 import com.boai.baktv.ui.components.LyricsView
 import com.boai.baktv.ui.components.formatSongDurationMs
 import com.boai.baktv.ui.components.songSourceLabel
@@ -51,6 +65,9 @@ import com.boai.baktv.ui.theme.BaktvTextPrimary
 import com.boai.baktv.ui.theme.BaktvTextSecondary
 import com.boai.baktv.ui.theme.NeonCyan
 import com.boai.baktv.ui.theme.NeonMagenta
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * 全屏演唱页：视频/渐变舞台 + 同步歌词 + 播放控制 + 自动下一首。
@@ -63,6 +80,8 @@ fun SingScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val nextSongTitle by viewModel.nextSongTitle.collectAsStateWithLifecycle()
+    val queue by viewModel.queue.collectAsStateWithLifecycle()
+    var showQueue by remember { mutableStateOf(false) }
     val activity = LocalContext.current as? Activity
     val exo = viewModel.exoPlayer()
     val playFocus = remember { FocusRequester() }
@@ -130,8 +149,26 @@ fun SingScreen(
                     AutoNextRow(seconds, nextSongTitle, onCancel = viewModel::cancelAutoNext)
                     Spacer(Modifier.height(8.dp))
                 }
-                Controls(state, viewModel, playFocus, onExit)
+                Controls(
+                    state = state,
+                    viewModel = viewModel,
+                    playFocus = playFocus,
+                    queueCount = queue.size,
+                    onQueue = { showQueue = true },
+                    onExit = onExit,
+                )
             }
+        }
+
+        if (showQueue) {
+            QueuePanel(
+                items = queue,
+                onPlay = { item ->
+                    viewModel.playQueueItem(item)
+                    showQueue = false
+                },
+                onClose = { showQueue = false },
+            )
         }
 
         if (state.completed && state.song != null) {
@@ -190,6 +227,30 @@ private fun StageBackground(song: Song?, exo: ExoPlayer?) {
                 ),
             ),
     )
+    val transition = rememberInfiniteTransition(label = "stage")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(durationMillis = 14000, easing = LinearEasing)),
+        label = "phase",
+    )
+    Canvas(Modifier.fillMaxSize()) {
+        for (i in 0..2) {
+            val cx = size.width * (0.3f + 0.22f * sin(phase + i * 2.1f))
+            val cy = size.height * (0.35f + 0.18f * cos(phase * 0.8f + i))
+            val radius = size.minDimension * (0.36f + 0.05f * i)
+            val center = Offset(cx, cy)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(colors[i % colors.size].copy(alpha = 0.42f), Color.Transparent),
+                    center = center,
+                    radius = radius,
+                ),
+                radius = radius,
+                center = center,
+            )
+        }
+    }
     Box(
         Modifier
             .fillMaxSize()
@@ -240,6 +301,13 @@ private fun TopBar(state: PlayerUiState) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (song.kind == MediaKind.SYNTH) {
+                Text(
+                    text = "合成伴奏 · 电子引导旋律（非真人原声）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BaktvGold,
+                )
+            }
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(
@@ -261,30 +329,159 @@ private fun Controls(
     state: PlayerUiState,
     viewModel: SingViewModel,
     playFocus: FocusRequester,
+    queueCount: Int,
+    onQueue: () -> Unit,
     onExit: () -> Unit,
 ) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FocusableButton("重唱", viewModel::restart)
-        FocusableButton(
+        ControlIconButton("↺", "重唱", viewModel::restart)
+        ControlIconButton(
+            icon = if (state.status == PlaybackStatus.PLAYING) "⏸" else "▶",
             label = if (state.status == PlaybackStatus.PLAYING) "暂停" else "继续",
             onClick = viewModel::togglePlayPause,
-            modifier = Modifier.focusRequester(playFocus),
+            focusRequester = playFocus,
         )
-        FocusableButton(
-            label = if (state.song?.kind == MediaKind.SYNTH) {
+        val synth = state.song?.kind == MediaKind.SYNTH
+        ControlIconButton(
+            icon = "♪",
+            label = if (synth) {
                 if (state.melodyEnabled) "切到伴唱" else "切到原唱"
             } else {
                 "无伴唱轨"
             },
             onClick = viewModel::toggleMelody,
-            enabled = state.song?.kind == MediaKind.SYNTH,
+            enabled = synth,
         )
-        FocusableButton("下一首", viewModel::next)
+        ControlIconButton("⏭", "下一首", viewModel::next)
+        ControlIconButton("☰", "已点 ($queueCount)", onQueue)
         Spacer(Modifier.weight(1f))
-        FocusableButton("返回", onExit)
+        ControlIconButton("←", "返回", onExit)
+    }
+}
+
+@Composable
+private fun ControlIconButton(
+    icon: String,
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    focusRequester: FocusRequester? = null,
+) {
+    FocusableSurface(
+        onClick = { if (enabled) onClick() },
+        modifier = Modifier
+            .width(96.dp)
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
+        shape = RoundedCornerShape(14.dp),
+        contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
+    ) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = icon,
+                style = MaterialTheme.typography.headlineMedium,
+                color = if (enabled) BaktvTextPrimary else BaktvTextSecondary.copy(alpha = 0.4f),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (enabled) BaktvTextSecondary else BaktvTextSecondary.copy(alpha = 0.4f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QueuePanel(
+    items: List<SingQueueItem>,
+    onPlay: (SingQueueItem) -> Unit,
+    onClose: () -> Unit,
+) {
+    val firstFocus = remember { FocusRequester() }
+    val closeFocus = remember { FocusRequester() }
+    LaunchedEffect(items.size) {
+        val target = if (items.isEmpty()) closeFocus else firstFocus
+        runCatching { target.requestFocus() }
+    }
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Column(
+            Modifier
+                .width(440.dp)
+                .fillMaxHeight()
+                .background(BaktvSurface)
+                .padding(20.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "已点 (${items.size})",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = BaktvTextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                FocusableButton(
+                    label = "关闭",
+                    onClick = onClose,
+                    modifier = Modifier.focusRequester(closeFocus),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            if (items.isEmpty()) {
+                Text(
+                    text = "还没有点歌",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = BaktvTextSecondary,
+                )
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(items, key = { _, item -> item.entryId }) { index, item ->
+                        FocusableSurface(
+                            onClick = { onPlay(item) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(if (index == 0) Modifier.focusRequester(firstFocus) else Modifier),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.song.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = BaktvTextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = item.song.artist,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = BaktvTextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Text(
+                                    text = "切歌",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = NeonMagenta,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
