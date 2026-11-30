@@ -224,6 +224,29 @@ object BuiltinSongs {
             """.trimIndent(),
         ),
         Song(
+            id = "builtin:mengjiangnv",
+            title = "孟姜女",
+            artist = "江苏民歌",
+            language = "zh",
+            tags = listOf("民歌", "江苏", "春调"),
+            durationSec = 64,
+            kind = MediaKind.SYNTH,
+            synthId = "mengjiangnv",
+            license = LicenseInfo(PD, attribution = "江苏民歌（春调），传统（佚名）"),
+            source = SongSource.BUILTIN,
+            addedAt = "2026-11-30",
+            lrc = """
+                [00:00.00]正月里来是新春
+                [00:08.00]家家户户点红灯
+                [00:16.00]别人家家团圆聚
+                [00:24.00]孟姜女丈夫造长城
+                [00:32.00]二月里来暖洋洋
+                [00:40.00]燕子双双到南方
+                [00:48.00]燕窝造在画梁上
+                [00:56.00]孟姜女丈夫在何方
+            """.trimIndent(),
+        ),
+        Song(
             id = "builtin:jingle_bells",
             title = "Jingle Bells",
             artist = "James Lord Pierpont",
