@@ -1,5 +1,9 @@
 package com.boai.baktv.ui.screens.home
 
+import com.boai.baktv.data.browse.ArtistGroup
+import com.boai.baktv.data.browse.CategoryKey
+import com.boai.baktv.data.browse.artistGroups
+import com.boai.baktv.data.browse.songsForCategory
 import com.boai.baktv.data.catalog.CatalogStatus
 import com.boai.baktv.data.model.Song
 import com.boai.baktv.data.model.SongSource
@@ -9,12 +13,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
-/** 首页聚合状态：三层曲库、最新加入、继续欢唱与目录状态。 */
+/** 首页聚合状态：分类计数、最新加入、歌手、收藏、继续欢唱与目录状态。 */
 data class HomeUiState(
     val builtin: List<Song> = emptyList(),
     val online: List<Song> = emptyList(),
     val local: List<Song> = emptyList(),
+    val allSongs: List<Song> = emptyList(),
     val newest: List<Song> = emptyList(),
+    val artists: List<ArtistGroup> = emptyList(),
+    val favoriteIds: List<String> = emptyList(),
     val continueSong: Song? = null,
     val continuePositionMs: Long = 0L,
     val queueCount: Int = 0,
@@ -23,27 +30,32 @@ data class HomeUiState(
 
 class HomeViewModel(private val container: AppContainer) {
 
-    val state: StateFlow<HomeUiState> = combine(
+    private val base = combine(
         container.catalog.songs,
         container.queue.entries,
         container.catalog.status,
         container.settings.continueSongId,
         container.settings.continuePositionMs,
     ) { songs, queue, status, continueId, continuePosition ->
-        val builtin = songs.filter { it.source == SongSource.BUILTIN }
-        val online = songs
-            .filter { it.source == SongSource.ONLINE }
-            .sortedByDescending { it.addedAt ?: "" }
         HomeUiState(
-            builtin = builtin,
-            online = online,
+            builtin = songs.filter { it.source == SongSource.BUILTIN },
+            online = songs.filter { it.source == SongSource.ONLINE },
             local = songs.filter { it.source == SongSource.LOCAL },
-            newest = newestSongs(builtin, online),
+            allSongs = songs,
+            newest = songsForCategory(songs, CategoryKey.Newest).take(20),
+            artists = artistGroups(songs),
             continueSong = songs.firstOrNull { it.id == continueId },
             continuePositionMs = continuePosition,
             queueCount = queue.size,
             catalogStatus = status,
         )
+    }
+
+    val state: StateFlow<HomeUiState> = combine(
+        base,
+        container.favorites.ids,
+    ) { state, favorites ->
+        state.copy(favoriteIds = favorites)
     }.stateIn(
         scope = container.scope,
         started = SharingStarted.WhileSubscribed(5_000),
