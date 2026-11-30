@@ -247,6 +247,25 @@ object BuiltinSongs {
             """.trimIndent(),
         ),
         Song(
+            id = "builtin:xiaobaicai",
+            title = "小白菜",
+            artist = "河北民歌",
+            language = "zh",
+            tags = listOf("民歌", "河北", "儿歌"),
+            durationSec = 40,
+            kind = MediaKind.SYNTH,
+            synthId = "xiaobaicai",
+            license = LicenseInfo(PD, attribution = "河北民歌，传统（佚名）"),
+            source = SongSource.BUILTIN,
+            addedAt = "2026-11-30",
+            lrc = """
+                [00:00.00]小白菜呀 地里黄呀
+                [00:10.00]三两岁呀 没了娘呀
+                [00:20.00]跟着爹爹 还好过呀
+                [00:30.00]就怕爹爹 娶后娘呀
+            """.trimIndent(),
+        ),
+        Song(
             id = "builtin:jingle_bells",
             title = "Jingle Bells",
             artist = "James Lord Pierpont",
