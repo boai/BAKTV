@@ -234,6 +234,26 @@ internal object BuiltinCharts {
         n(69, 14.0, 2.0),
     )
 
+    // 杨柳青：C 大调五声，2/4，16 小节 × 2 遍；旋律按传统扬州民歌简谱转写
+    private val yangliuqingFirst = listOf(
+        n(72, 0.0, 0.5), n(69, 0.5, 0.5), n(67, 1.0, 1.0),
+        n(72, 2.0, 0.5), n(69, 2.5, 0.5), n(67, 3.0, 1.0),
+        n(69, 4.0, 0.5), n(72, 4.5, 0.5), n(67, 5.0, 0.5), n(69, 5.5, 0.5),
+        n(67, 6.0, 0.5), n(64, 6.5, 0.5), n(60, 7.0, 1.0),
+        n(62, 8.0, 0.5), n(64, 8.5, 0.5), n(62, 9.0, 0.5), n(60, 9.5, 0.5),
+        n(62, 10.0, 2.0),
+        n(62, 12.0, 1.0), n(69, 13.0, 1.0),
+        n(67, 14.0, 0.5), n(67, 14.5, 0.5), n(64, 15.0, 1.0),
+        n(62, 16.0, 1.0), n(64, 17.0, 0.5), n(67, 17.5, 0.5),
+        n(64, 18.0, 1.0), n(67, 19.0, 0.5), n(64, 19.5, 0.25), n(62, 19.75, 0.25),
+        n(60, 20.0, 0.5), n(60, 20.5, 0.5), n(60, 21.0, 1.0),
+        n(67, 22.0, 0.5), n(64, 22.5, 0.5), n(67, 23.0, 0.5), n(69, 23.5, 0.5),
+        n(60, 24.0, 0.5), n(60, 24.5, 0.5), n(60, 25.0, 1.0),
+        n(69, 26.0, 0.5), n(67, 26.5, 0.5), n(64, 27.0, 0.5), n(67, 27.5, 0.5),
+        n(69, 28.0, 0.5), n(67, 28.5, 0.5), n(64, 29.0, 0.5), n(62, 29.5, 0.5),
+        n(60, 30.0, 0.5), n(60, 30.5, 0.5), n(60, 31.0, 1.0),
+    )
+
     // Jingle Bells：C 大调，4 遍
     private val jingleTheme = listOf(
         n(64, 0), n(64, 1), n(64, 2, 2),
@@ -343,6 +363,13 @@ internal object BuiltinCharts {
 
     private val lanhuahuaProgression = listOf(
         major(60), major(60), major(67), major(60),
+        major(65), major(60), major(67), major(60),
+    )
+
+    private val yangliuqingProgression = listOf(
+        major(60), major(60), major(67), major(60),
+        major(67), major(60), major(67), major(60),
+        major(65), major(60), major(67), major(60),
         major(65), major(60), major(67), major(60),
     )
 
@@ -484,6 +511,15 @@ internal object BuiltinCharts {
                 repeatAt(lanhuahuaFirst, 32.0) +
                 repeatAt(lanhuahuaFirst, 48.0),
             chords = chordBars(lanhuahuaProgression, 2, 64),
+            drumPattern = drumPattern(64, 2, listOf(0), listOf(1)),
+        ),
+        "yangliuqing" to SynthSong(
+            id = "yangliuqing",
+            bpm = 100,
+            beatsPerBar = 2,
+            totalBeats = 64,
+            melody = yangliuqingFirst + repeatAt(yangliuqingFirst, 32.0),
+            chords = chordBars(yangliuqingProgression, 2, 64),
             drumPattern = drumPattern(64, 2, listOf(0), listOf(1)),
         ),
         "jingle_bells" to SynthSong(
