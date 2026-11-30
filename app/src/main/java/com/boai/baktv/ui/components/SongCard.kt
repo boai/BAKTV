@@ -36,6 +36,7 @@ fun SongCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
+    isFavorite: Boolean = false,
 ) {
     val cardModifier = modifier
         .width(240.dp)
@@ -74,6 +75,16 @@ fun SongCard(
                             .padding(8.dp)
                             .background(BaktvTextPrimary.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                if (isFavorite) {
+                    Text(
+                        text = "♥",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = NeonMagenta,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp),
                     )
                 }
             }
