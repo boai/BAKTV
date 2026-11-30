@@ -274,6 +274,26 @@ internal object BuiltinCharts {
         n(67, 30.0, 0.5), n(65, 30.5, 0.5), n(67, 31.0, 1.0),
     )
 
+    // 小放牛：C 大调五声，2/4，16 小节 × 2 遍；旋律按传统河北民歌简谱转写
+    private val xiaofangniuFirst = listOf(
+        n(67, 0.0, 0.5), n(64, 0.5, 0.5), n(67, 1.0, 1.0),
+        n(69, 2.5, 0.5), n(67, 3.0, 1.0),
+        n(64, 4.0, 1.0), n(67, 5.0, 0.25), n(69, 5.25, 0.25), n(72, 5.5, 0.5),
+        n(67, 6.0, 0.5), n(64, 6.5, 0.5), n(62, 7.0, 1.0),
+        n(67, 8.0, 0.5), n(64, 8.5, 0.5), n(67, 9.0, 0.5), n(64, 9.5, 0.5),
+        n(62, 10.0, 0.5), n(67, 10.5, 0.5), n(64, 11.0, 0.5), n(62, 11.5, 0.5),
+        n(60, 12.0, 1.0), n(62, 13.0, 0.25), n(60, 13.25, 0.25), n(69, 13.5, 0.5),
+        n(67, 14.0, 1.0), n(69, 15.0, 1.0),
+        n(60, 16.0, 0.5), n(69, 16.5, 0.5), n(60, 17.0, 0.5), n(60, 17.5, 0.5),
+        n(60, 18.0, 0.5), n(62, 18.5, 0.25), n(69, 18.75, 0.25), n(64, 19.0, 0.25), n(67, 19.25, 0.25), n(72, 19.5, 0.5),
+        n(67, 20.0, 0.5), n(64, 20.5, 0.5), n(62, 21.0, 1.0),
+        n(67, 22.0, 0.5), n(64, 22.5, 0.5), n(67, 23.0, 0.5), n(64, 23.5, 0.5),
+        n(62, 24.0, 0.5), n(67, 24.5, 0.5), n(64, 25.0, 0.5), n(62, 25.5, 0.5),
+        n(60, 26.0, 0.5), n(62, 26.5, 0.5), n(64, 27.0, 0.5), n(67, 27.5, 0.5),
+        n(62, 28.0, 0.5), n(60, 28.5, 0.5), n(69, 29.0, 0.5), n(60, 29.5, 0.5),
+        n(67, 30.0, 2.0),
+    )
+
     // Jingle Bells：C 大调，4 遍
     private val jingleTheme = listOf(
         n(64, 0), n(64, 1), n(64, 2, 2),
@@ -398,6 +418,13 @@ internal object BuiltinCharts {
         major(60), major(67), major(65), major(67),
         major(60), major(67), major(60), major(67),
         major(60), major(67), major(65), major(67),
+    )
+
+    private val xiaofangniuProgression = listOf(
+        major(60), major(60), major(65), major(60),
+        major(67), major(60), major(65), major(67),
+        major(60), major(65), major(60), major(67),
+        major(60), major(65), major(67), major(60),
     )
 
     private val jingleProgression = listOf(
@@ -557,6 +584,15 @@ internal object BuiltinCharts {
             melody = xiuhebaoFirst + repeatAt(xiuhebaoFirst, 32.0),
             chords = chordBars(xiuhebaoProgression, 2, 64),
             drumPattern = drumPattern(64, 2, listOf(0), listOf(1), hatStep = 1.0),
+        ),
+        "xiaofangniu" to SynthSong(
+            id = "xiaofangniu",
+            bpm = 100,
+            beatsPerBar = 2,
+            totalBeats = 64,
+            melody = xiaofangniuFirst + repeatAt(xiaofangniuFirst, 32.0),
+            chords = chordBars(xiaofangniuProgression, 2, 64),
+            drumPattern = drumPattern(64, 2, listOf(0), listOf(1)),
         ),
         "jingle_bells" to SynthSong(
             id = "jingle_bells",

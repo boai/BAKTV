@@ -347,6 +347,37 @@ object BuiltinSongs {
             """.trimIndent(),
         ),
         Song(
+            id = "builtin:xiaofangniu",
+            title = "小放牛",
+            artist = "河北民歌",
+            language = "zh",
+            tags = listOf("民歌", "河北", "对唱"),
+            durationSec = 38,
+            kind = MediaKind.SYNTH,
+            synthId = "xiaofangniu",
+            license = LicenseInfo(PD, attribution = "河北民歌，传统（佚名）"),
+            source = SongSource.BUILTIN,
+            addedAt = "2026-11-30",
+            lrc = """
+                [00:00.00]天上的桫椤什么人来栽
+                [00:02.40]地上的黄河什么人来开
+                [00:04.80]什么人把守三关口
+                [00:07.20]什么人出家一去没回来
+                [00:09.60]天上的桫椤王母娘娘栽
+                [00:12.00]地上的黄河老龙王来开
+                [00:14.40]杨六郎把守三关口
+                [00:16.80]韩湘子出家一去没回来
+                [00:19.20]天上的桫椤什么人来栽
+                [00:21.60]地上的黄河什么人来开
+                [00:24.00]什么人把守三关口
+                [00:26.40]什么人出家一去没回来
+                [00:28.80]天上的桫椤王母娘娘栽
+                [00:31.20]地上的黄河老龙王来开
+                [00:33.60]杨六郎把守三关口
+                [00:36.00]韩湘子出家一去没回来
+            """.trimIndent(),
+        ),
+        Song(
             id = "builtin:jingle_bells",
             title = "Jingle Bells",
             artist = "James Lord Pierpont",
