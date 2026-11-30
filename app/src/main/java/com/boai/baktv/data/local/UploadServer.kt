@@ -137,8 +137,6 @@ class UploadServer(
                     ?: session.parameters["title"]?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
                 val artist = meta["artist"]?.takeIf { it.isNotBlank() }
                     ?: session.parameters["artist"]?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
-                val lrcName = meta["lrcName"]?.takeIf { it.isNotBlank() }
-                    ?: session.parameters["lrcName"]?.firstOrNull()
                 var lrcText = (
                     meta["lrcBase64"]?.takeIf { it.isNotBlank() }?.let { decodeLrcBase64(it) }
                         ?: files["lrc"]?.let { path -> decodeLrcFile(File(path)) }
@@ -157,7 +155,7 @@ class UploadServer(
                 }
 
                 val song = runBlocking {
-                    library.addUpload(mediaFile, mediaName, title, artist, lrcText, lrcName)
+                    library.addUpload(mediaFile, mediaName, title, artist, lrcText)
                 }
                 cleanup(files)
                 json(

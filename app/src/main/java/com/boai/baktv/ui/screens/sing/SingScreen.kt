@@ -39,11 +39,12 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.boai.baktv.data.model.MediaKind
 import com.boai.baktv.data.model.Song
-import com.boai.baktv.data.model.SongSource
 import com.boai.baktv.playback.PlaybackStatus
 import com.boai.baktv.playback.PlayerUiState
 import com.boai.baktv.ui.components.FocusableButton
 import com.boai.baktv.ui.components.LyricsView
+import com.boai.baktv.ui.components.formatSongDurationMs
+import com.boai.baktv.ui.components.songSourceLabel
 import com.boai.baktv.ui.theme.BaktvGold
 import com.boai.baktv.ui.theme.BaktvSurface
 import com.boai.baktv.ui.theme.BaktvTextPrimary
@@ -222,7 +223,7 @@ private fun TopBar(state: PlayerUiState) {
                 )
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    text = sourceLabel(song.source),
+                    text = songSourceLabel(song.source),
                     style = MaterialTheme.typography.bodySmall,
                     color = NeonCyan,
                 )
@@ -247,7 +248,7 @@ private fun TopBar(state: PlayerUiState) {
                 color = BaktvGold,
             )
             Text(
-                text = "${formatTime(state.positionMs)} / ${formatTime(state.durationMs)}",
+                text = "${formatSongDurationMs(state.positionMs)} / ${formatSongDurationMs(state.durationMs)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = BaktvTextPrimary.copy(alpha = 0.6f),
             )
@@ -415,15 +416,4 @@ private fun modeLabel(song: Song, melodyEnabled: Boolean): String = when (song.k
     MediaKind.SYNTH -> if (melodyEnabled) "原唱" else "伴唱"
     MediaKind.VIDEO -> "MV"
     MediaKind.AUDIO -> "音频"
-}
-
-private fun sourceLabel(source: SongSource): String = when (source) {
-    SongSource.BUILTIN -> "内置"
-    SongSource.ONLINE -> "在线"
-    SongSource.LOCAL -> "本地"
-}
-
-private fun formatTime(milliseconds: Long): String {
-    val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
-    return "%02d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 }

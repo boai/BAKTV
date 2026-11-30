@@ -55,7 +55,6 @@ class UploadServerTest {
             val meta = "mediaName=${encode("测试歌手 - 测试曲.wav")}" +
                 "&title=${encode("测试曲")}" +
                 "&artist=${encode("测试歌手")}" +
-                "&lrcName=${encode("测试曲.lrc")}" +
                 "&lrcBase64=${encode(lrcBase64)}"
             val multipart = MultipartBody.Builder()
                 .setType(MultipartBody.FORM)

@@ -64,7 +64,7 @@ object UploadPage {
       return btoa(binary);
     }
 
-    function uploadOne(file, title, artist, lrcBase64, lrcName) {
+    function uploadOne(file, title, artist, lrcBase64) {
       return new Promise(function (resolve, reject) {
         const data = new FormData();
         data.append('media', file);
@@ -75,7 +75,6 @@ object UploadPage {
         const meta = 'mediaName=' + encodeURIComponent(file.name) +
           '&title=' + encodeURIComponent(title) +
           '&artist=' + encodeURIComponent(artist) +
-          '&lrcName=' + encodeURIComponent(lrcName || '') +
           '&lrcBase64=' + encodeURIComponent(lrcBase64 || '');
         data.append('meta', meta);
 
@@ -103,7 +102,6 @@ object UploadPage {
       const artistInput = document.getElementById('artist');
       const title = single ? titleInput.value : '';
       const artist = single ? artistInput.value : '';
-      const lrcName = single && lrc ? lrc.name : '';
       let lrcBase64 = '';
       if (single && lrc) {
         lrcBase64 = await readFileBase64(lrc);
@@ -113,7 +111,7 @@ object UploadPage {
         for (let i = 0; i < files.length; i++) {
           statusEl.textContent = '上传中 ' + (i + 1) + '/' + files.length + '…';
           progress.value = 0;
-          await uploadOne(files[i], title, artist, lrcBase64, lrcName);
+          await uploadOne(files[i], title, artist, lrcBase64);
         }
         statusEl.textContent = '上传完成（' + files.length + '）';
         form.reset();

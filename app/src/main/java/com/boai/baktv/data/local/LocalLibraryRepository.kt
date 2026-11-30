@@ -51,7 +51,6 @@ class LocalLibraryRepository(
         title: String?,
         artist: String?,
         lrcText: String?,
-        lrcName: String?,
     ): Song = withContext(io) {
         require(LocalMediaFormats.allowed(originalName)) { "不支持的文件类型：$originalName" }
         mutex.withLock {

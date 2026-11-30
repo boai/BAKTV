@@ -27,7 +27,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.boai.baktv.data.model.Song
-import com.boai.baktv.data.model.SongSource
 import com.boai.baktv.ui.theme.BaktvSurface
 import com.boai.baktv.ui.theme.BaktvTextPrimary
 import com.boai.baktv.ui.theme.BaktvTextSecondary
@@ -93,7 +92,8 @@ fun SongActionSheet(
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = "${sourceLabel(song.source)} · ${songDuration(song)}",
+                            text = "${songSourceLabel(song.source)} · " +
+                                (song.durationSec?.let { formatSongDuration(it) } ?: "时长未知"),
                             style = MaterialTheme.typography.bodySmall,
                             color = NeonCyan,
                         )
@@ -142,15 +142,4 @@ fun SongActionSheet(
             }
         }
     }
-}
-
-private fun sourceLabel(source: SongSource): String = when (source) {
-    SongSource.BUILTIN -> "内置"
-    SongSource.ONLINE -> "在线"
-    SongSource.LOCAL -> "本地"
-}
-
-private fun songDuration(song: Song): String {
-    val seconds = song.durationSec ?: return "时长未知"
-    return "%02d:%02d".format(seconds / 60, seconds % 60)
 }

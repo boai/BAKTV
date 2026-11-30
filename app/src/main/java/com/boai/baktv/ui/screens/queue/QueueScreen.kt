@@ -31,9 +31,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import com.boai.baktv.data.model.SongSource
 import com.boai.baktv.ui.components.FocusableButton
 import com.boai.baktv.ui.components.FocusableSurface
+import com.boai.baktv.ui.components.formatSongDuration
+import com.boai.baktv.ui.components.songSourceLabel
 import com.boai.baktv.ui.theme.BaktvBackground
 import com.boai.baktv.ui.theme.BaktvSurface
 import com.boai.baktv.ui.theme.BaktvTextPrimary
@@ -80,7 +81,7 @@ fun QueueScreen(
                     color = BaktvTextPrimary,
                 )
                 Text(
-                    text = "${state.items.size} 首 · 总时长 ${formatDuration(state.totalDurationSec)}",
+                    text = "${state.items.size} 首 · 总时长 ${formatSongDuration(state.totalDurationSec)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = BaktvTextSecondary,
                 )
@@ -182,7 +183,7 @@ private fun QueueRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "${item.song.artist} · ${sourceLabel(item.song.source)}",
+                text = "${item.song.artist} · ${songSourceLabel(item.song.source)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = BaktvTextSecondary,
                 maxLines = 1,
@@ -190,7 +191,7 @@ private fun QueueRow(
             )
         }
         Text(
-            text = formatDuration(item.song.durationSec ?: 0),
+            text = formatSongDuration(item.song.durationSec ?: 0),
             style = MaterialTheme.typography.bodySmall,
             color = BaktvTextSecondary,
         )
@@ -223,12 +224,3 @@ private fun SmallAction(label: String, onClick: () -> Unit) {
         }
     }
 }
-
-private fun sourceLabel(source: SongSource): String = when (source) {
-    SongSource.BUILTIN -> "内置"
-    SongSource.ONLINE -> "在线"
-    SongSource.LOCAL -> "本地"
-}
-
-private fun formatDuration(seconds: Int): String =
-    "%02d:%02d".format(seconds / 60, seconds % 60)

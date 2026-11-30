@@ -55,7 +55,7 @@ fun SongCard(
                     modifier = Modifier.fillMaxSize(),
                 )
                 Text(
-                    text = sourceLabel(song.source),
+                    text = songSourceLabel(song.source),
                     style = MaterialTheme.typography.labelSmall,
                     color = BaktvTextPrimary,
                     modifier = Modifier
@@ -66,7 +66,7 @@ fun SongCard(
                 )
                 song.durationSec?.let { seconds ->
                     Text(
-                        text = formatDuration(seconds),
+                        text = formatSongDuration(seconds),
                         style = MaterialTheme.typography.labelSmall,
                         color = BaktvTextPrimary,
                         modifier = Modifier
@@ -98,17 +98,8 @@ fun SongCard(
     }
 }
 
-private fun sourceLabel(source: SongSource): String = when (source) {
-    SongSource.BUILTIN -> "内置"
-    SongSource.ONLINE -> "在线"
-    SongSource.LOCAL -> "本地"
-}
-
 private fun sourceColor(source: SongSource) = when (source) {
     SongSource.BUILTIN -> NeonMagenta
     SongSource.ONLINE -> NeonCyan
     SongSource.LOCAL -> BaktvGold
 }
-
-private fun formatDuration(seconds: Int): String =
-    "%02d:%02d".format(seconds / 60, seconds % 60)
