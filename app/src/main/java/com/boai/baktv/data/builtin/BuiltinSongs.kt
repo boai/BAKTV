@@ -147,6 +147,33 @@ object BuiltinSongs {
             """.trimIndent(),
         ),
         Song(
+            id = "builtin:zizhudiao",
+            title = "紫竹调",
+            artist = "江南民歌",
+            language = "zh",
+            tags = listOf("民歌", "江南", "沪剧"),
+            durationSec = 57,
+            kind = MediaKind.SYNTH,
+            synthId = "zizhudiao",
+            license = LicenseInfo(PD, attribution = "江南民歌（沪剧曲牌），传统（佚名）"),
+            source = SongSource.BUILTIN,
+            addedAt = "2026-11-30",
+            lrc = """
+                [00:00.00]一根紫竹直苗苗
+                [00:02.86]送与哥哥做管箫
+                [00:05.71]箫儿对着口 口儿对着箫
+                [00:08.57]箫中吹出鲜花调
+                [00:11.43]问哥哥呀
+                [00:17.14]这管箫儿好不好
+                [00:28.57]一根紫竹直苗苗
+                [00:31.43]送与哥哥做管箫
+                [00:34.29]箫儿对着口 口儿对着箫
+                [00:37.14]箫中吹出鲜花调
+                [00:40.00]问哥哥呀
+                [00:45.71]这管箫儿好不好
+            """.trimIndent(),
+        ),
+        Song(
             id = "builtin:jingle_bells",
             title = "Jingle Bells",
             artist = "James Lord Pierpont",
