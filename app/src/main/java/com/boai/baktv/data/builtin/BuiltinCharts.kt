@@ -145,6 +145,30 @@ internal object BuiltinCharts {
         n(60, 36.0, 2.0),
     )
 
+    // 紫竹调：C 大调五声，2/4，20 小节 × 2 遍；旋律按传统简谱转写
+    private val zizhudiaoFirst = listOf(
+        n(69, 0.0, 0.5), n(72, 0.5, 0.5), n(67, 1.0, 0.5), n(64, 1.5, 0.5),
+        n(69, 2.0, 0.25), n(67, 2.25, 0.25), n(69, 2.5, 0.25), n(72, 2.75, 0.25), n(67, 3.0, 0.5), n(64, 3.5, 0.5),
+        n(62, 4.0, 0.5), n(64, 4.5, 0.5), n(62, 5.0, 0.5), n(60, 5.5, 0.25), n(69, 5.75, 0.25),
+        n(72, 6.0, 1.0), n(60, 7.0, 0.5), n(62, 7.5, 0.5),
+        n(64, 8.0, 0.5), n(72, 8.5, 0.5), n(69, 9.0, 0.5), n(67, 9.5, 0.5),
+        n(64, 10.0, 0.5), n(67, 10.5, 0.5), n(69, 11.0, 0.25), n(67, 11.25, 0.25), n(69, 11.5, 0.25), n(72, 11.75, 0.25),
+        n(67, 12.0, 0.5), n(69, 12.5, 0.5), n(67, 13.0, 1.0),
+        n(64, 14.0, 0.5), n(67, 14.5, 0.5), n(69, 15.0, 0.25), n(67, 15.25, 0.25), n(69, 15.5, 0.25), n(72, 15.75, 0.25),
+        n(67, 16.0, 0.5), n(69, 16.5, 0.5), n(67, 17.0, 1.0),
+        n(72, 18.0, 0.25), n(69, 18.25, 0.25), n(67, 18.5, 0.25), n(64, 18.75, 0.25), n(67, 19.0, 0.25), n(69, 19.25, 0.25), n(72, 19.5, 0.5),
+        n(67, 20.0, 0.5), n(69, 20.5, 0.5), n(67, 21.0, 1.0),
+        n(67, 22.0, 0.5), n(69, 22.5, 0.5), n(67, 23.0, 0.5), n(72, 23.5, 0.5),
+        n(69, 24.0, 0.25), n(72, 24.25, 0.25), n(69, 24.5, 0.25), n(67, 24.75, 0.25), n(64, 25.0, 0.25), n(62, 25.25, 0.25), n(64, 25.5, 0.5),
+        n(67, 26.0, 0.5), n(62, 26.5, 0.5), n(64, 27.0, 0.25), n(67, 27.25, 0.25), n(64, 27.5, 0.25), n(62, 27.75, 0.25),
+        n(60, 28.0, 2.0),
+        n(60, 30.0, 0.5), n(62, 30.5, 0.5), n(67, 31.0, 0.5), n(64, 31.5, 0.5),
+        n(62, 32.0, 0.5), n(64, 32.5, 0.5), n(62, 33.0, 0.5), n(60, 33.5, 0.25), n(62, 33.75, 0.25),
+        n(64, 34.0, 0.25), n(67, 34.25, 0.25), n(72, 34.5, 0.25), n(69, 34.75, 0.25), n(67, 35.0, 0.25), n(64, 35.25, 0.25), n(62, 35.5, 0.5),
+        n(72, 36.0, 0.5), n(74, 36.5, 0.5), n(71, 37.0, 0.5), n(69, 37.5, 0.25), n(67, 37.75, 0.25),
+        n(69, 38.0, 2.0),
+    )
+
     // Jingle Bells：C 大调，4 遍
     private val jingleTheme = listOf(
         n(64, 0), n(64, 1), n(64, 2, 2),
@@ -220,6 +244,14 @@ internal object BuiltinCharts {
         minor(57), major(65), major(60), major(67),
         major(65), major(60), major(67), major(60),
         minor(57), major(67), major(60), major(60),
+    )
+
+    private val zizhudiaoProgression = listOf(
+        major(60), minor(57), major(67), major(60),
+        major(60), minor(57), major(67), major(60),
+        major(65), major(60), major(67), major(60),
+        major(65), major(67), major(60), major(60),
+        major(67), major(60), major(67), major(60),
     )
 
     private val jingleProgression = listOf(
@@ -300,6 +332,15 @@ internal object BuiltinCharts {
             totalBeats = 80,
             melody = wuxijingFirst + repeatAt(wuxijingFirst, 40.0),
             chords = chordBars(wuxijingProgression, 2, 80),
+            drumPattern = drumPattern(80, 2, listOf(0), listOf(1)),
+        ),
+        "zizhudiao" to SynthSong(
+            id = "zizhudiao",
+            bpm = 84,
+            beatsPerBar = 2,
+            totalBeats = 80,
+            melody = zizhudiaoFirst + repeatAt(zizhudiaoFirst, 40.0),
+            chords = chordBars(zizhudiaoProgression, 2, 80),
             drumPattern = drumPattern(80, 2, listOf(0), listOf(1)),
         ),
         "jingle_bells" to SynthSong(
