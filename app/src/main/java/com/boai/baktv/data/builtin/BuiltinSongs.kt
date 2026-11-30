@@ -316,6 +316,37 @@ object BuiltinSongs {
             """.trimIndent(),
         ),
         Song(
+            id = "builtin:xiuhebao",
+            title = "绣荷包",
+            artist = "山西民歌",
+            language = "zh",
+            tags = listOf("民歌", "山西"),
+            durationSec = 48,
+            kind = MediaKind.SYNTH,
+            synthId = "xiuhebao",
+            license = LicenseInfo(PD, attribution = "山西民歌，传统（佚名）"),
+            source = SongSource.BUILTIN,
+            addedAt = "2026-11-30",
+            lrc = """
+                [00:00.00]初一到十五
+                [00:03.00]十五的月儿高
+                [00:06.00]那春风摆动
+                [00:09.00]杨呀杨柳梢
+                [00:12.00]三月桃花开
+                [00:15.00]情人捎书来
+                [00:18.00]捎书书带信信
+                [00:21.00]要一个荷包袋
+                [00:24.00]初一到十五
+                [00:27.00]十五的月儿高
+                [00:30.00]那春风摆动
+                [00:33.00]杨呀杨柳梢
+                [00:36.00]三月桃花开
+                [00:39.00]情人捎书来
+                [00:42.00]捎书书带信信
+                [00:45.00]要一个荷包袋
+            """.trimIndent(),
+        ),
+        Song(
             id = "builtin:jingle_bells",
             title = "Jingle Bells",
             artist = "James Lord Pierpont",
