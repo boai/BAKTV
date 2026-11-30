@@ -35,6 +35,7 @@ import com.boai.baktv.ui.components.FocusableButton
 import com.boai.baktv.ui.components.FocusableSurface
 import com.boai.baktv.ui.components.NavRail
 import com.boai.baktv.ui.components.SectionRow
+import com.boai.baktv.ui.components.formatSongDurationMs
 import com.boai.baktv.ui.navigation.Screen
 import com.boai.baktv.ui.theme.BaktvBackground
 import com.boai.baktv.ui.theme.BaktvGold
@@ -227,7 +228,7 @@ private fun ContinueCard(
                 )
             }
             Text(
-                text = formatPosition(positionMs),
+                text = formatSongDurationMs(positionMs),
                 style = MaterialTheme.typography.bodyMedium,
                 color = BaktvTextSecondary,
             )
@@ -252,9 +253,4 @@ private fun ErrorBanner(message: String) {
             .background(Color(0xFF3A2A12), RoundedCornerShape(10.dp))
             .padding(12.dp),
     )
-}
-
-private fun formatPosition(positionMs: Long): String {
-    val totalSeconds = (positionMs / 1000L).coerceAtLeast(0L)
-    return "%02d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 }

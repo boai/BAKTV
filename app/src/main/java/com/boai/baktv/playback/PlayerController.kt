@@ -129,19 +129,6 @@ class PlayerController(
 
     fun exoPlayer(): ExoPlayer? = (engine as? MediaPlayerEngine)?.exoPlayer
 
-    fun release() {
-        generation += 1
-        autoNextJob?.cancel()
-        autoNextJob = null
-        lyricsJob?.cancel()
-        lyricsJob = null
-        playJob?.cancel()
-        playJob = null
-        releaseEngine()
-        currentSong = null
-        _uiState.value = PlayerUiState()
-    }
-
     private fun beginRequest(): Int {
         generation += 1
         autoNextJob?.cancel()

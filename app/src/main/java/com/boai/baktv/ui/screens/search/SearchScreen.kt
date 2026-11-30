@@ -45,6 +45,8 @@ import com.boai.baktv.ui.components.FocusableButton
 import com.boai.baktv.ui.components.FocusableSurface
 import com.boai.baktv.ui.components.GradientCover
 import com.boai.baktv.ui.components.TvKeyboard
+import com.boai.baktv.ui.components.formatSongDuration
+import com.boai.baktv.ui.components.songSourceLabel
 import com.boai.baktv.ui.theme.BaktvBackground
 import com.boai.baktv.ui.theme.BaktvSurface
 import com.boai.baktv.ui.theme.BaktvTextPrimary
@@ -237,7 +239,7 @@ private fun ResultCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${song.artist} · ${sourceLabel(song.source)}",
+                    text = "${song.artist} · ${songSourceLabel(song.source)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = BaktvTextSecondary,
                     maxLines = 1,
@@ -246,17 +248,11 @@ private fun ResultCard(
             }
             song.durationSec?.let { seconds ->
                 Text(
-                    text = "%02d:%02d".format(seconds / 60, seconds % 60),
+                    text = formatSongDuration(seconds),
                     style = MaterialTheme.typography.bodySmall,
                     color = BaktvTextSecondary,
                 )
             }
         }
     }
-}
-
-private fun sourceLabel(source: SongSource): String = when (source) {
-    SongSource.BUILTIN -> "内置"
-    SongSource.ONLINE -> "在线"
-    SongSource.LOCAL -> "本地"
 }

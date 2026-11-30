@@ -14,14 +14,4 @@ object UploadValidator {
         val extension = name.substringAfterLast('.', "").lowercase()
         return extension in ALLOWED_EXTENSIONS
     }
-
-    /** 只保留安全字符，避免路径穿越；仅用于展示/日志，落盘仍使用 UUID。 */
-    fun safeStoredName(name: String): String {
-        val base = name.replace('\\', '/').substringAfterLast('/')
-        val cleaned = base
-            .replace(Regex("[^\\p{L}\\p{N}._-]"), "_")
-            .trim('.', ' ')
-            .take(120)
-        return cleaned.ifBlank { "upload" }
-    }
 }

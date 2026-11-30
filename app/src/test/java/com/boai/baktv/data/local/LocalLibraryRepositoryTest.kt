@@ -36,7 +36,6 @@ class LocalLibraryRepositoryTest {
             title = null,
             artist = null,
             lrcText = "[00:00.00]测试歌词",
-            lrcName = "晴天.lrc",
         )
 
         assertEquals("晴天", song.title)
@@ -69,7 +68,6 @@ class LocalLibraryRepositoryTest {
             title = "我的 MV",
             artist = "我的歌手",
             lrcText = null,
-            lrcName = null,
         )
         assertEquals("我的 MV", song.title)
         assertEquals("我的歌手", song.artist)
@@ -80,7 +78,7 @@ class LocalLibraryRepositoryTest {
     fun `加载时清理缺失文件`() = runTest {
         val dir = tempDir()
         val repo = LocalLibraryRepository(dir, FakeReader(), json, Dispatchers.Unconfined)
-        val song = repo.addUpload(tempMedia(".mp3"), "A - B.mp3", null, null, null, null)
+        val song = repo.addUpload(tempMedia(".mp3"), "A - B.mp3", null, null, null)
         File(dir, File(song.localPath!!).name).delete()
 
         val reloaded = LocalLibraryRepository(dir, FakeReader(), json, Dispatchers.Unconfined)
@@ -95,7 +93,7 @@ class LocalLibraryRepositoryTest {
         val bad = tempMedia(".exe")
         var failed = false
         try {
-            repo.addUpload(bad, "bad.exe", null, null, null, null)
+            repo.addUpload(bad, "bad.exe", null, null, null)
         } catch (e: IllegalArgumentException) {
             failed = true
         }
