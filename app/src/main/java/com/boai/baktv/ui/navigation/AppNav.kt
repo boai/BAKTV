@@ -1,6 +1,7 @@
 package com.boai.baktv.ui.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +32,7 @@ import com.boai.baktv.ui.screens.settings.SettingsScreen
 import com.boai.baktv.ui.screens.settings.SettingsViewModel
 import com.boai.baktv.ui.screens.sing.SingScreen
 import com.boai.baktv.ui.screens.sing.SingViewModel
+import com.boai.baktv.ui.theme.BaktvBackground
 import kotlinx.coroutines.launch
 
 /** 页面栈；演唱页全屏，离开时继续播放。 */
@@ -83,7 +85,7 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(BaktvBackground)) {
         Column(Modifier.fillMaxSize()) {
             if (current != Screen.Sing) {
                 TopBar(
@@ -98,13 +100,10 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
                     Screen.Home -> HomeScreen(
                         viewModel = remember { HomeViewModel(container) },
                         onSearch = { push(Screen.Search) },
-                        onQueue = { push(Screen.Queue) },
-                        onSettings = { push(Screen.Settings) },
-                        onPlaySong = { song -> pendingSong = song },
-                        onContinue = { song, position ->
-                            container.player.resumeContinue(song, position)
-                            push(Screen.Sing)
-                        },
+                        onOpenCategory = { key -> push(Screen.CategorySongs(key)) },
+                        onOpenArtists = { push(Screen.ArtistList) },
+                        onOpenLanguages = { push(Screen.LanguageList) },
+                        onOpenFavorites = { push(Screen.Favorites) },
                     )
 
                     Screen.Search -> SearchScreen(

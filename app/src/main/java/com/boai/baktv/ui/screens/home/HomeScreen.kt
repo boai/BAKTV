@@ -6,15 +6,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,13 +29,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.boai.baktv.data.browse.CategoryKey
+import com.boai.baktv.data.browse.songsForCategory
 import com.boai.baktv.data.model.Song
-import com.boai.baktv.ui.components.FocusableButton
+import com.boai.baktv.ui.components.CategoryGlyph
+import com.boai.baktv.ui.components.CategoryTile
 import com.boai.baktv.ui.components.FocusableSurface
-import com.boai.baktv.ui.components.NavRail
-import com.boai.baktv.ui.components.SectionRow
 import com.boai.baktv.ui.components.formatSongDurationMs
-import com.boai.baktv.ui.navigation.Screen
 import com.boai.baktv.ui.theme.BaktvBackground
 import com.boai.baktv.ui.theme.BaktvGold
 import com.boai.baktv.ui.theme.BaktvTextPrimary
@@ -44,37 +43,23 @@ import com.boai.baktv.ui.theme.BaktvTextSecondary
 import com.boai.baktv.ui.theme.NeonCyan
 import com.boai.baktv.ui.theme.NeonMagenta
 
-/** 首页/曲库：继续欢唱、最新加入、内置、在线、我的上传。 */
+/** 首页：KTV 分类网格 + 继续欢唱。 */
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
     onSearch: () -> Unit,
-    onQueue: () -> Unit,
-    onSettings: () -> Unit,
-    onPlaySong: (Song) -> Unit,
-    onContinue: (Song, Long) -> Unit,
+    onOpenCategory: (CategoryKey) -> Unit,
+    onOpenArtists: () -> Unit,
+    onOpenLanguages: () -> Unit,
+    onOpenFavorites: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val initialFocus = remember { FocusRequester() }
-    val listState = rememberLazyListState()
-    var revealedTop by remember { mutableStateOf(false) }
     var initialFocusApplied by remember { mutableStateOf(false) }
-    val focusKey = state.continueSong?.id
-        ?: state.newest.firstOrNull()?.id
-        ?: state.builtin.firstOrNull()?.id
 
-    LaunchedEffect(focusKey) {
-        if (!initialFocusApplied && focusKey != null) {
+    LaunchedEffect(state.allSongs.isNotEmpty(), state.continueSong?.id) {
+        if (!initialFocusApplied && state.allSongs.isNotEmpty()) {
             initialFocusApplied = true
-            runCatching { initialFocus.requestFocus() }
-        }
-    }
-
-    // 在线数据可能在首帧之后才到达；插入新行时滚回顶部，避免把“最新加入”顶到屏幕外
-    LaunchedEffect(state.newest.size, state.continueSong?.id) {
-        if (!revealedTop && (state.newest.isNotEmpty() || state.continueSong != null)) {
-            revealedTop = true
-            runCatching { listState.scrollToItem(0) }
             runCatching { initialFocus.requestFocus() }
         }
     }
@@ -90,157 +75,92 @@ fun HomeScreen(
         else -> "内置曲库 · 离线可唱"
     }
 
-    Row(
+    val newestCount = songsForCategory(state.allSongs, CategoryKey.Newest).size
+    val tiles = listOf(
+        HomeTile("热歌新歌", "$newestCount 首", newestColors, CategoryGlyph.Mic) {
+            onOpenCategory(CategoryKey.Newest)
+        },
+        HomeTile("歌手点歌", "${state.artists.size} 位歌手", artistColors, CategoryGlyph.Person, onOpenArtists),
+        HomeTile("歌名点歌", "按歌名查找", searchColors, CategoryGlyph.Search, onSearch),
+        HomeTile("语种点歌", "中文/英文/纯音乐/在线", languageColors, CategoryGlyph.Globe, onOpenLanguages),
+        HomeTile("我的收藏", "${state.favoriteIds.size} 首", favoriteColors, CategoryGlyph.Heart, onOpenFavorites),
+        HomeTile("本地媒体", "${state.local.size} 首", localColors, CategoryGlyph.Folder) {
+            onOpenCategory(CategoryKey.Local)
+        },
+        HomeTile("在线曲库", "${state.online.size} 首", onlineColors, CategoryGlyph.Cloud) {
+            onOpenCategory(CategoryKey.Online)
+        },
+        HomeTile("内置金曲", "${state.builtin.size} 首", builtinColors, CategoryGlyph.Disc) {
+            onOpenCategory(CategoryKey.Builtin)
+        },
+    )
+
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(BaktvBackground)
-            .padding(horizontal = 32.dp, vertical = 30.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 32.dp, vertical = 12.dp),
     ) {
-        NavRail(
-            selected = Screen.Home,
-            queueCount = state.queueCount,
-            onHome = {},
-            onQueue = onQueue,
-            onSettings = onSettings,
-            modifier = Modifier.width(200.dp).fillMaxHeight(),
+        Text(
+            text = "曲库",
+            style = MaterialTheme.typography.headlineMedium,
+            color = BaktvTextPrimary,
         )
-        Spacer(Modifier.width(36.dp))
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = "曲库",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = BaktvTextPrimary,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = BaktvTextSecondary,
-                    )
-                }
-                FocusableButton("搜索", onSearch)
-                Spacer(Modifier.width(12.dp))
-                FocusableButton("已点 (${state.queueCount})", onQueue)
-            }
-
-            Spacer(Modifier.height(14.dp))
-            state.catalogStatus.error?.let { message ->
-                ErrorBanner(message)
-                Spacer(Modifier.height(10.dp))
-            }
-
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 48.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-            ) {
-                state.continueSong?.let { song ->
-                    item("continue") {
-                        ContinueCard(
-                            song = song,
-                            positionMs = state.continuePositionMs,
-                            onContinue = onContinue,
-                            focusRequester = initialFocus,
-                        )
-                    }
-                }
-                if (state.newest.isNotEmpty()) {
-                    item("newest") {
-                        SectionRow(
-                            title = "最新加入",
-                            songs = state.newest,
-                            onSongClick = onPlaySong,
-                            firstFocusRequester = if (state.continueSong == null) initialFocus else null,
-                        )
-                    }
-                }
-                item("builtin") {
-                    SectionRow(
-                        title = "内置金曲",
-                        songs = state.builtin,
-                        onSongClick = onPlaySong,
-                        firstFocusRequester = if (state.continueSong == null && state.newest.isEmpty()) {
-                            initialFocus
-                        } else {
-                            null
-                        },
-                    )
-                }
-                if (state.online.isNotEmpty()) {
-                    item("online") {
-                        SectionRow("在线曲库", state.online, onPlaySong)
-                    }
-                }
-                if (state.local.isNotEmpty()) {
-                    item("local") {
-                        SectionRow("我的上传", state.local, onPlaySong)
-                    }
-                }
-                if (state.online.isEmpty() && state.local.isEmpty()) {
-                    item("hint") {
-                        Text(
-                            text = "在线曲库暂不可用：请检查网络/代理，或在设置页用手机上传自己的歌曲。内置曲库仍可正常演唱。",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = BaktvTextSecondary,
-                        )
-                    }
-                }
-            }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = statusText,
+            style = MaterialTheme.typography.bodySmall,
+            color = BaktvTextSecondary,
+        )
+        state.catalogStatus.error?.let { message ->
+            Spacer(Modifier.height(10.dp))
+            ErrorBanner(message)
         }
-    }
-}
-
-@Composable
-private fun ContinueCard(
-    song: Song,
-    positionMs: Long,
-    onContinue: (Song, Long) -> Unit,
-    focusRequester: FocusRequester? = null,
-) {
-    FocusableSurface(
-        onClick = { onContinue(song, positionMs) },
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 18.dp),
-    ) {
+        Spacer(Modifier.height(12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = "继续欢唱",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NeonCyan,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "${song.title} · ${song.artist}",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = BaktvTextPrimary,
+            tiles.take(4).forEachIndexed { index, tile ->
+                CategoryTile(
+                    title = tile.title,
+                    subtitle = tile.subtitle,
+                    colors = tile.colors,
+                    glyph = tile.glyph,
+                    onClick = tile.onClick,
+                    modifier = Modifier.weight(1f),
+                    focusRequester = if (index == 0) initialFocus else null,
                 )
             }
-            Text(
-                text = formatSongDurationMs(positionMs),
-                style = MaterialTheme.typography.bodyMedium,
-                color = BaktvTextSecondary,
-            )
-            Spacer(Modifier.width(20.dp))
-            Text(
-                text = "继续 ▶",
-                style = MaterialTheme.typography.titleMedium,
-                color = NeonMagenta,
-            )
         }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            tiles.drop(4).forEach { tile ->
+                CategoryTile(
+                    title = tile.title,
+                    subtitle = tile.subtitle,
+                    colors = tile.colors,
+                    glyph = tile.glyph,
+                    onClick = tile.onClick,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        Spacer(Modifier.height(24.dp))
     }
 }
+
+private data class HomeTile(
+    val title: String,
+    val subtitle: String,
+    val colors: List<Color>,
+    val glyph: CategoryGlyph,
+    val onClick: () -> Unit,
+)
 
 @Composable
 private fun ErrorBanner(message: String) {
@@ -254,3 +174,12 @@ private fun ErrorBanner(message: String) {
             .padding(12.dp),
     )
 }
+
+private val newestColors = listOf(Color(0xFFFF3D81), Color(0xFF7C4DFF))
+private val artistColors = listOf(Color(0xFF22D3EE), Color(0xFF2563EB))
+private val searchColors = listOf(Color(0xFFFFD166), Color(0xFFFF7A18))
+private val languageColors = listOf(Color(0xFF34D399), Color(0xFF059669))
+private val favoriteColors = listOf(Color(0xFFF472B6), Color(0xFFDB2777))
+private val localColors = listOf(Color(0xFFA78BFA), Color(0xFF6D28D9))
+private val onlineColors = listOf(Color(0xFF38BDF8), Color(0xFF0EA5E9))
+private val builtinColors = listOf(Color(0xFFFB7185), Color(0xFFE11D48))
