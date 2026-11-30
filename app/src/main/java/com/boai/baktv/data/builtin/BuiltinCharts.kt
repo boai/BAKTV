@@ -210,6 +210,18 @@ internal object BuiltinCharts {
         n(67, 30.0, 2.0),
     )
 
+    // 小白菜：C 大调五声，3/4，8 小节 × 2 段；旋律按传统简谱转写
+    private val xiaobaicaiFirst = listOf(
+        n(67, 0.0, 1.0), n(64, 1.0, 1.0), n(64, 2.0, 1.0),
+        n(62, 3.0, 3.0),
+        n(67, 6.0, 1.0), n(67, 7.0, 0.5), n(64, 7.5, 0.5), n(64, 8.0, 0.5), n(62, 8.5, 0.5),
+        n(60, 9.0, 3.0),
+        n(62, 12.0, 1.0), n(62, 13.0, 1.0), n(64, 14.0, 1.0),
+        n(62, 15.0, 3.0),
+        n(67, 18.0, 1.0), n(67, 19.0, 0.5), n(64, 19.5, 0.5), n(64, 20.0, 0.5), n(62, 20.5, 0.5),
+        n(60, 21.0, 3.0),
+    )
+
     // Jingle Bells：C 大调，4 遍
     private val jingleTheme = listOf(
         n(64, 0), n(64, 1), n(64, 2, 2),
@@ -310,6 +322,11 @@ internal object BuiltinCharts {
         major(60), major(67), major(60), major(67),
         major(65), major(60), major(67), major(60),
         major(65), major(67), major(60), major(67),
+    )
+
+    private val xiaobaicaiProgression = listOf(
+        major(60), major(67), major(60), major(60),
+        major(65), major(60), major(67), major(60),
     )
 
     private val jingleProgression = listOf(
@@ -430,6 +447,15 @@ internal object BuiltinCharts {
             melody = mengjiangnvFirst + repeatAt(mengjiangnvFirst, 32.0),
             chords = chordBars(mengjiangnvProgression, 2, 64),
             drumPattern = drumPattern(64, 2, listOf(0), listOf(1), hatStep = 1.0),
+        ),
+        "xiaobaicai" to SynthSong(
+            id = "xiaobaicai",
+            bpm = 72,
+            beatsPerBar = 3,
+            totalBeats = 48,
+            melody = xiaobaicaiFirst + repeatAt(xiaobaicaiFirst, 24.0),
+            chords = chordBars(xiaobaicaiProgression, 3, 48),
+            drumPattern = drumPattern(48, 3, listOf(0), listOf(1, 2), hatStep = 1.0),
         ),
         "jingle_bells" to SynthSong(
             id = "jingle_bells",
