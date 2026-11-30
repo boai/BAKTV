@@ -15,6 +15,12 @@ import kotlinx.coroutines.launch
  */
 class MainActivity : ComponentActivity() {
 
+    override fun onStop() {
+        super.onStop()
+        // 离开应用（Home 键/切到其他应用）时停止播放，避免后台隐形出声。
+        (application as BaktvApp).container.player.stop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val container = (application as BaktvApp).container

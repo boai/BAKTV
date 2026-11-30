@@ -2,16 +2,25 @@ package com.boai.baktv.ui.navigation
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.boai.baktv.data.browse.CategoryKey
 import com.boai.baktv.data.model.Song
 import com.boai.baktv.di.AppContainer
+import com.boai.baktv.ui.components.NowPlayingBar
 import com.boai.baktv.ui.components.SongActionSheet
+import com.boai.baktv.ui.components.TopBar
+import com.boai.baktv.ui.components.nowPlayingBarUi
+import com.boai.baktv.ui.screens.PlaceholderScreen
 import com.boai.baktv.ui.screens.home.HomeScreen
 import com.boai.baktv.ui.screens.home.HomeViewModel
 import com.boai.baktv.ui.screens.queue.QueueScreen
@@ -24,69 +33,124 @@ import com.boai.baktv.ui.screens.sing.SingScreen
 import com.boai.baktv.ui.screens.sing.SingViewModel
 import kotlinx.coroutines.launch
 
-/** 简单状态导航；演唱页全屏，返回键回首页。 */
+/** 页面栈；演唱页全屏，离开时继续播放。 */
 sealed class Screen {
     object Home : Screen()
     object Search : Screen()
     object Queue : Screen()
     object Settings : Screen()
     object Sing : Screen()
+    object ArtistList : Screen()
+    data class ArtistSongs(val artist: String) : Screen()
+    object LanguageList : Screen()
+    data class CategorySongs(val key: CategoryKey) : Screen()
+    object Favorites : Screen()
 }
 
 @Composable
 fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
-    var screen by remember { mutableStateOf(initialScreen) }
+    val backStack = remember { mutableStateListOf<Screen>(initialScreen) }
     var pendingSong by remember { mutableStateOf<Song?>(null) }
+    val current = backStack.last()
 
-    BackHandler(enabled = screen != Screen.Home && pendingSong == null) {
-        if (screen == Screen.Sing) container.player.stop()
-        screen = Screen.Home
+    fun push(screen: Screen) {
+        backStack.add(screen)
     }
-    BackHandler(enabled = pendingSong != null) {
-        pendingSong = null
+
+    fun pop() {
+        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+    }
+
+    BackHandler(enabled = pendingSong != null) { pendingSong = null }
+    BackHandler(enabled = pendingSong == null && backStack.size > 1) { pop() }
+
+    val playerState by container.player.uiState.collectAsState()
+    val queueEntries by container.queue.entries.collectAsState()
+    val songs by container.catalog.songs.collectAsState()
+    val continueId by container.settings.continueSongId.collectAsState(initial = null)
+    val continuePosition by container.settings.continuePositionMs.collectAsState(initial = 0L)
+    val continueSong = remember(continueId, songs) { songs.firstOrNull { it.id == continueId } }
+    val barUi = nowPlayingBarUi(playerState, queueEntries.size, continueSong, continuePosition)
+
+    val openSing: () -> Unit = {
+        if (playerState.song != null) {
+            push(Screen.Sing)
+        } else {
+            continueSong?.let { song ->
+                container.player.resumeContinue(song, continuePosition)
+                push(Screen.Sing)
+            }
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
-        when (screen) {
-            Screen.Home -> HomeScreen(
-                viewModel = remember { HomeViewModel(container) },
-                onSearch = { screen = Screen.Search },
-                onQueue = { screen = Screen.Queue },
-                onSettings = { screen = Screen.Settings },
-                onPlaySong = { song -> pendingSong = song },
-                onContinue = { song, position ->
-                    container.player.resumeContinue(song, position)
-                    screen = Screen.Sing
-                },
-            )
+        Column(Modifier.fillMaxSize()) {
+            if (current != Screen.Sing) {
+                TopBar(
+                    queueCount = queueEntries.size,
+                    onSearch = { push(Screen.Search) },
+                    onQueue = { push(Screen.Queue) },
+                    onSettings = { push(Screen.Settings) },
+                )
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (val screen = current) {
+                    Screen.Home -> HomeScreen(
+                        viewModel = remember { HomeViewModel(container) },
+                        onSearch = { push(Screen.Search) },
+                        onQueue = { push(Screen.Queue) },
+                        onSettings = { push(Screen.Settings) },
+                        onPlaySong = { song -> pendingSong = song },
+                        onContinue = { song, position ->
+                            container.player.resumeContinue(song, position)
+                            push(Screen.Sing)
+                        },
+                    )
 
-            Screen.Search -> SearchScreen(
-                viewModel = remember { SearchViewModel(container) },
-                onBack = { screen = Screen.Home },
-                onPlaySong = { song -> pendingSong = song },
-            )
+                    Screen.Search -> SearchScreen(
+                        viewModel = remember { SearchViewModel(container) },
+                        onBack = { pop() },
+                        onPlaySong = { song -> pendingSong = song },
+                    )
 
-            Screen.Queue -> QueueScreen(
-                viewModel = remember { QueueViewModel(container) },
-                onBack = { screen = Screen.Home },
-                onStartQueue = {
-                    container.player.startQueue()
-                    screen = Screen.Sing
-                },
-            )
+                    Screen.Queue -> QueueScreen(
+                        viewModel = remember { QueueViewModel(container) },
+                        onBack = { pop() },
+                        onStartQueue = {
+                            container.player.startQueue()
+                            push(Screen.Sing)
+                        },
+                    )
 
-            Screen.Settings -> SettingsScreen(
-                viewModel = remember { SettingsViewModel(container) },
-                onBack = { screen = Screen.Home },
-            )
+                    Screen.Settings -> SettingsScreen(
+                        viewModel = remember { SettingsViewModel(container) },
+                        onBack = { pop() },
+                    )
 
-            Screen.Sing -> SingScreen(
-                viewModel = remember { SingViewModel(container) },
-                onExit = {
-                    container.player.stop()
-                    screen = Screen.Home
-                },
-            )
+                    Screen.Sing -> SingScreen(
+                        viewModel = remember { SingViewModel(container) },
+                        onExit = { pop() },
+                    )
+
+                    Screen.ArtistList -> PlaceholderScreen("歌手点歌", onBack = { pop() })
+                    is Screen.ArtistSongs -> PlaceholderScreen(screen.artist, onBack = { pop() })
+                    Screen.LanguageList -> PlaceholderScreen("语种点歌", onBack = { pop() })
+                    is Screen.CategorySongs -> PlaceholderScreen(screen.key.name, onBack = { pop() })
+                    Screen.Favorites -> PlaceholderScreen("我的收藏", onBack = { pop() })
+                }
+            }
+            if (current != Screen.Sing) {
+                NowPlayingBar(
+                    ui = barUi,
+                    onTogglePlay = { container.player.togglePlayPause() },
+                    onToggleMelody = { container.player.toggleMelody() },
+                    onNext = { container.player.next() },
+                    onStop = { container.player.stop() },
+                    onQueue = { push(Screen.Queue) },
+                    onOpenSing = openSing,
+                    onResumeContinue = openSing,
+                )
+            }
         }
 
         pendingSong?.let { song ->
@@ -100,7 +164,7 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
                 onPlayNow = {
                     container.player.playSong(song)
                     pendingSong = null
-                    screen = Screen.Sing
+                    push(Screen.Sing)
                 },
             )
         }
