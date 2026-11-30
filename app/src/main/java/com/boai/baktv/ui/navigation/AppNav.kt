@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,13 +58,38 @@ sealed class Screen {
     object Favorites : Screen()
 }
 
+/** 从子页返回时，父页要恢复焦点的条目。 */
+private sealed interface FocusReturn {
+    data class HomeFocus(val key: String) : FocusReturn
+    data class Artist(val artist: String) : FocusReturn
+    data class Language(val category: LanguageCategory) : FocusReturn
+}
+
+private fun CategoryKey.homeKey(): String = when (this) {
+    CategoryKey.Newest -> "newest"
+    CategoryKey.Local -> "local"
+    CategoryKey.Online -> "online"
+    CategoryKey.Builtin -> "builtin"
+}
+
 @Composable
 fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
     val backStack = remember { mutableStateListOf<Screen>(initialScreen) }
     var pendingSong by remember { mutableStateOf<Song?>(null) }
+    val restoreFocus = remember { mutableStateMapOf<Screen, FocusReturn?>() }
     val current = backStack.last()
 
-    fun push(screen: Screen) {
+    // ViewModel 提升到导航层，切页/去演唱页再返回时保留搜索词、滚动数据与订阅。
+    val homeVm = remember { HomeViewModel(container) }
+    val searchVm = remember { SearchViewModel(container) }
+    val browseVm = remember { BrowseViewModel(container) }
+    val queueVm = remember { QueueViewModel(container) }
+    val settingsVm = remember { SettingsViewModel(container) }
+    val singVm = remember { SingViewModel(container) }
+
+    fun push(screen: Screen, restore: FocusReturn? = null) {
+        if (screen == backStack.last()) return
+        restoreFocus[backStack.last()] = restore
         backStack.add(screen)
     }
 
@@ -82,6 +108,10 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
     val favoriteIds by container.favorites.ids.collectAsState(initial = emptyList())
     val continueSong = remember(continueId, songs) { songs.firstOrNull { it.id == continueId } }
     val barUi = nowPlayingBarUi(playerState, queueEntries.size, continueSong, continuePosition)
+
+    val homeFocusKey = (restoreFocus[Screen.Home] as? FocusReturn.HomeFocus)?.key
+    val artistFocus = (restoreFocus[Screen.ArtistList] as? FocusReturn.Artist)?.artist
+    val languageFocus = (restoreFocus[Screen.LanguageList] as? FocusReturn.Language)?.category
 
     val openSing: () -> Unit = {
         if (playerState.song != null) {
@@ -107,22 +137,25 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (val screen = current) {
                     Screen.Home -> HomeScreen(
-                        viewModel = remember { HomeViewModel(container) },
-                        onSearch = { push(Screen.Search) },
-                        onOpenCategory = { key -> push(Screen.CategorySongs(key)) },
-                        onOpenArtists = { push(Screen.ArtistList) },
-                        onOpenLanguages = { push(Screen.LanguageList) },
-                        onOpenFavorites = { push(Screen.Favorites) },
+                        viewModel = homeVm,
+                        onSearch = { push(Screen.Search, FocusReturn.HomeFocus("search")) },
+                        onOpenCategory = { key ->
+                            push(Screen.CategorySongs(key), FocusReturn.HomeFocus(key.homeKey()))
+                        },
+                        onOpenArtists = { push(Screen.ArtistList, FocusReturn.HomeFocus("artists")) },
+                        onOpenLanguages = { push(Screen.LanguageList, FocusReturn.HomeFocus("languages")) },
+                        onOpenFavorites = { push(Screen.Favorites, FocusReturn.HomeFocus("favorites")) },
+                        initialFocusKey = homeFocusKey,
                     )
 
                     Screen.Search -> SearchScreen(
-                        viewModel = remember { SearchViewModel(container) },
+                        viewModel = searchVm,
                         onBack = { pop() },
                         onPlaySong = { song -> pendingSong = song },
                     )
 
                     Screen.Queue -> QueueScreen(
-                        viewModel = remember { QueueViewModel(container) },
+                        viewModel = queueVm,
                         onBack = { pop() },
                         onStartQueue = {
                             container.player.startQueue()
@@ -131,50 +164,56 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
                     )
 
                     Screen.Settings -> SettingsScreen(
-                        viewModel = remember { SettingsViewModel(container) },
+                        viewModel = settingsVm,
                         onBack = { pop() },
                     )
 
                     Screen.Sing -> SingScreen(
-                        viewModel = remember { SingViewModel(container) },
+                        viewModel = singVm,
                         onExit = { pop() },
                     )
 
                     Screen.ArtistList -> ArtistListScreen(
-                        viewModel = remember { BrowseViewModel(container) },
+                        viewModel = browseVm,
                         onBack = { pop() },
-                        onArtist = { artist -> push(Screen.ArtistSongs(artist)) },
+                        onArtist = { artist ->
+                            push(Screen.ArtistSongs(artist), FocusReturn.Artist(artist))
+                        },
+                        initialFocusArtist = artistFocus,
                     )
 
                     is Screen.ArtistSongs -> ArtistSongsScreen(
                         artist = screen.artist,
-                        viewModel = remember(screen.artist) { BrowseViewModel(container) },
+                        viewModel = browseVm,
                         onBack = { pop() },
                         onPlaySong = { song -> pendingSong = song },
                     )
 
                     Screen.LanguageList -> LanguageListScreen(
-                        viewModel = remember { BrowseViewModel(container) },
+                        viewModel = browseVm,
                         onBack = { pop() },
-                        onLanguage = { category -> push(Screen.LanguageSongs(category)) },
+                        onLanguage = { category ->
+                            push(Screen.LanguageSongs(category), FocusReturn.Language(category))
+                        },
+                        initialFocusCategory = languageFocus,
                     )
 
                     is Screen.LanguageSongs -> LanguageSongsScreen(
                         category = screen.category,
-                        viewModel = remember(screen.category) { BrowseViewModel(container) },
+                        viewModel = browseVm,
                         onBack = { pop() },
                         onPlaySong = { song -> pendingSong = song },
                     )
 
                     is Screen.CategorySongs -> CategorySongsScreen(
                         key = screen.key,
-                        viewModel = remember(screen.key) { BrowseViewModel(container) },
+                        viewModel = browseVm,
                         onBack = { pop() },
                         onPlaySong = { song -> pendingSong = song },
                     )
 
                     Screen.Favorites -> FavoritesScreen(
-                        viewModel = remember { BrowseViewModel(container) },
+                        viewModel = browseVm,
                         onBack = { pop() },
                         onPlaySong = { song -> pendingSong = song },
                     )

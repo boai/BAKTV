@@ -24,6 +24,18 @@ fun toggleFavoriteIds(current: List<String>, songId: String): List<String> {
 fun removeFavoriteId(current: List<String>, songId: String): List<String> =
     current.filterNot { it == songId }
 
+/** 解析收藏 JSON；坏数据回退空列表，重复 id 去重。 */
+internal fun decodeFavoriteIds(
+    raw: String?,
+    json: Json = Json { ignoreUnknownKeys = true },
+): List<String> {
+    if (raw.isNullOrBlank()) return emptyList()
+    val list = runCatching {
+        json.decodeFromString(ListSerializer(String.serializer()), raw)
+    }.getOrNull()
+    return list?.distinct() ?: emptyList()
+}
+
 /**
  * 本地收藏：DataStore 存有序 song id 列表（最新收藏在前）。
  * 只存 id；歌曲被删除时由调用方按曲库过滤。
@@ -50,10 +62,7 @@ class FavoritesRepository(private val dataStore: DataStore<Preferences>) {
         }
     }
 
-    private fun decode(raw: String?): List<String> =
-        raw?.takeIf { it.isNotBlank() }?.let {
-            runCatching { json.decodeFromString(serializer, it) }.getOrNull()
-        } ?: emptyList()
+    private fun decode(raw: String?): List<String> = decodeFavoriteIds(raw, json)
 
     private object Keys {
         val IDS = stringPreferencesKey("favorite_song_ids")

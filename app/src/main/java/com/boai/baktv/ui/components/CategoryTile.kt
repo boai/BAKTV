@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -51,6 +52,8 @@ fun CategoryTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
+    height: Dp = 120.dp,
+    emphasis: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -58,7 +61,7 @@ fun CategoryTile(
 
     Box(
         modifier = modifier
-            .height(130.dp)
+            .height(height)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .graphicsLayer {
                 scaleX = scale
@@ -76,14 +79,21 @@ fun CategoryTile(
                 indication = null,
                 onClick = onClick,
             )
-            .padding(14.dp),
+            .padding(if (emphasis) 20.dp else 12.dp),
     ) {
         Column(Modifier.fillMaxSize()) {
-            CategoryIcon(glyph = glyph, modifier = Modifier.size(36.dp))
+            CategoryIcon(
+                glyph = glyph,
+                modifier = Modifier.size(if (emphasis) 56.dp else 28.dp),
+            )
             Spacer(Modifier.weight(1f))
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
+                style = if (emphasis) {
+                    MaterialTheme.typography.headlineLarge
+                } else {
+                    MaterialTheme.typography.titleMedium
+                },
                 color = BaktvTextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
