@@ -90,4 +90,20 @@ class BuiltinChineseSongsTest {
     fun `小放牛已内置且歌词与编曲有效`() {
         assertPlayable("builtin:xiaofangniu", "小放牛", "河北民歌")
     }
+
+    @Test
+    fun `本批共 10 首且全部有日期与歌词`() {
+        val ids = listOf(
+            "builtin:wuxijing", "builtin:zizhudiao", "builtin:fengyang",
+            "builtin:fangma", "builtin:mengjiangnv", "builtin:xiaobaicai",
+            "builtin:lanhuahua", "builtin:yangliuqing", "builtin:xiuhebao",
+            "builtin:xiaofangniu",
+        )
+        ids.forEach { id ->
+            val song = song(id)
+            assertNotNull("缺少曲目：$id", song)
+            assertEquals("缺少日期：$id", "2026-11-30", song!!.addedAt)
+            assertNotNull("缺少歌词：$id", song.lrc)
+        }
+    }
 }
