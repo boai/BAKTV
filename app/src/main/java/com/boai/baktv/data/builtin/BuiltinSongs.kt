@@ -289,6 +289,33 @@ object BuiltinSongs {
             """.trimIndent(),
         ),
         Song(
+            id = "builtin:yangliuqing",
+            title = "杨柳青",
+            artist = "扬州民歌",
+            language = "zh",
+            tags = listOf("民歌", "江苏", "扬州"),
+            durationSec = 38,
+            kind = MediaKind.SYNTH,
+            synthId = "yangliuqing",
+            license = LicenseInfo(PD, attribution = "扬州民歌，传统（佚名）"),
+            source = SongSource.BUILTIN,
+            addedAt = "2026-11-30",
+            lrc = """
+                [00:00.00]早啊晨 下啊田 露啊水多㖸
+                [00:02.40]嗬嗬依嗬嗬
+                [00:04.80]点点露水润麦苗啊
+                [00:07.20]杨柳叶子青啊㖸
+                [00:09.60]七搭七呢嘣啊㖸 杨柳石子松啊㖸
+                [00:14.40]松又松㖸 嘣又嘣㖸 松松么青又青㖸
+                [00:19.20]早啊晨 下啊田 露啊水多㖸
+                [00:21.60]嗬嗬依嗬嗬
+                [00:24.00]点点露水润麦苗啊
+                [00:26.40]杨柳叶子青啊㖸
+                [00:28.80]七搭七呢嘣啊㖸 杨柳石子松啊㖸
+                [00:33.60]松又松㖸 嘣又嘣㖸 松松么青又青㖸
+            """.trimIndent(),
+        ),
+        Song(
             id = "builtin:jingle_bells",
             title = "Jingle Bells",
             artist = "James Lord Pierpont",
