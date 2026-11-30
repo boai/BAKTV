@@ -15,13 +15,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.boai.baktv.data.browse.CategoryKey
+import com.boai.baktv.data.browse.LanguageCategory
 import com.boai.baktv.data.model.Song
 import com.boai.baktv.di.AppContainer
 import com.boai.baktv.ui.components.NowPlayingBar
 import com.boai.baktv.ui.components.SongActionSheet
 import com.boai.baktv.ui.components.TopBar
 import com.boai.baktv.ui.components.nowPlayingBarUi
-import com.boai.baktv.ui.screens.PlaceholderScreen
+import com.boai.baktv.ui.screens.browse.ArtistListScreen
+import com.boai.baktv.ui.screens.browse.ArtistSongsScreen
+import com.boai.baktv.ui.screens.browse.BrowseViewModel
+import com.boai.baktv.ui.screens.browse.CategorySongsScreen
+import com.boai.baktv.ui.screens.browse.FavoritesScreen
+import com.boai.baktv.ui.screens.browse.LanguageListScreen
+import com.boai.baktv.ui.screens.browse.LanguageSongsScreen
 import com.boai.baktv.ui.screens.home.HomeScreen
 import com.boai.baktv.ui.screens.home.HomeViewModel
 import com.boai.baktv.ui.screens.queue.QueueScreen
@@ -45,6 +52,7 @@ sealed class Screen {
     object ArtistList : Screen()
     data class ArtistSongs(val artist: String) : Screen()
     object LanguageList : Screen()
+    data class LanguageSongs(val category: LanguageCategory) : Screen()
     data class CategorySongs(val key: CategoryKey) : Screen()
     object Favorites : Screen()
 }
@@ -131,11 +139,44 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
                         onExit = { pop() },
                     )
 
-                    Screen.ArtistList -> PlaceholderScreen("歌手点歌", onBack = { pop() })
-                    is Screen.ArtistSongs -> PlaceholderScreen(screen.artist, onBack = { pop() })
-                    Screen.LanguageList -> PlaceholderScreen("语种点歌", onBack = { pop() })
-                    is Screen.CategorySongs -> PlaceholderScreen(screen.key.name, onBack = { pop() })
-                    Screen.Favorites -> PlaceholderScreen("我的收藏", onBack = { pop() })
+                    Screen.ArtistList -> ArtistListScreen(
+                        viewModel = remember { BrowseViewModel(container) },
+                        onBack = { pop() },
+                        onArtist = { artist -> push(Screen.ArtistSongs(artist)) },
+                    )
+
+                    is Screen.ArtistSongs -> ArtistSongsScreen(
+                        artist = screen.artist,
+                        viewModel = remember(screen.artist) { BrowseViewModel(container) },
+                        onBack = { pop() },
+                        onPlaySong = { song -> pendingSong = song },
+                    )
+
+                    Screen.LanguageList -> LanguageListScreen(
+                        viewModel = remember { BrowseViewModel(container) },
+                        onBack = { pop() },
+                        onLanguage = { category -> push(Screen.LanguageSongs(category)) },
+                    )
+
+                    is Screen.LanguageSongs -> LanguageSongsScreen(
+                        category = screen.category,
+                        viewModel = remember(screen.category) { BrowseViewModel(container) },
+                        onBack = { pop() },
+                        onPlaySong = { song -> pendingSong = song },
+                    )
+
+                    is Screen.CategorySongs -> CategorySongsScreen(
+                        key = screen.key,
+                        viewModel = remember(screen.key) { BrowseViewModel(container) },
+                        onBack = { pop() },
+                        onPlaySong = { song -> pendingSong = song },
+                    )
+
+                    Screen.Favorites -> FavoritesScreen(
+                        viewModel = remember { BrowseViewModel(container) },
+                        onBack = { pop() },
+                        onPlaySong = { song -> pendingSong = song },
+                    )
                 }
             }
             if (current != Screen.Sing) {
