@@ -5,6 +5,7 @@ import com.boai.baktv.data.builtin.BuiltinSongs
 import com.boai.baktv.data.catalog.CatalogCache
 import com.boai.baktv.data.catalog.CatalogRepository
 import com.boai.baktv.data.catalog.HttpCatalogRemote
+import com.boai.baktv.data.favorites.FavoritesRepository
 import com.boai.baktv.data.local.AndroidMediaMetadataReader
 import com.boai.baktv.data.local.LocalLibraryRepository
 import com.boai.baktv.data.local.UploadServer
@@ -48,6 +49,7 @@ class AppContainer(context: Context) {
         .build()
 
     val settings = SettingsRepository(appContext.settingsDataStore)
+    val favorites = FavoritesRepository(appContext.settingsDataStore)
     val queue = QueueRepository(File(appContext.filesDir, "queue.json"), json)
     val localLibrary = LocalLibraryRepository(
         directory = File(appContext.filesDir, "songs"),
