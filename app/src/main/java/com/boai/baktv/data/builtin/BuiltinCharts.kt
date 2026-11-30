@@ -122,6 +122,29 @@ internal object BuiltinCharts {
         n(64, 5), n(62, 6), n(64, 7, 2), n(67, 9), n(64, 10, 2),
     )
 
+    // 无锡景：C 大调五声，2/4，20 小节 × 2 遍；旋律按传统简谱转写
+    private val wuxijingFirst = listOf(
+        n(69, 0.0, 0.5), n(69, 0.5, 0.25), n(67, 0.75, 0.25), n(69, 1.0, 0.5), n(62, 1.5, 0.5),
+        n(60, 2.0, 0.25), n(62, 2.25, 0.25), n(60, 2.5, 0.5), n(69, 3.0, 0.5), n(67, 3.5, 0.5),
+        n(69, 4.0, 0.25), n(60, 4.25, 0.25), n(60, 4.5, 0.25), n(60, 4.75, 0.25), n(69, 5.0, 0.25), n(67, 5.25, 0.25), n(69, 5.5, 0.5),
+        n(72, 6.0, 2.0),
+        n(72, 8.0, 0.5), n(72, 8.5, 0.5), n(62, 9.0, 1.0),
+        n(64, 10.0, 0.5), n(62, 10.5, 0.5), n(64, 11.0, 0.5), n(62, 11.5, 0.5),
+        n(72, 12.0, 0.5), n(64, 12.5, 0.5), n(62, 13.0, 0.5), n(72, 13.5, 0.5),
+        n(69, 14.0, 0.5), n(72, 14.5, 0.5), n(67, 15.0, 1.0),
+        n(69, 16.0, 0.5), n(60, 16.5, 0.25), n(69, 16.75, 0.25), n(67, 17.0, 0.5), n(64, 17.5, 0.5),
+        n(72, 18.0, 0.5), n(72, 18.5, 0.5), n(62, 19.0, 1.0),
+        n(69, 20.0, 0.5), n(72, 20.5, 0.5), n(67, 21.0, 1.0),
+        n(69, 22.0, 0.5), n(60, 22.5, 0.25), n(69, 22.75, 0.25), n(67, 23.0, 0.5), n(64, 23.5, 0.5),
+        n(67, 24.0, 0.5), n(67, 24.5, 0.5), n(69, 25.0, 0.5), n(60, 25.5, 0.5),
+        n(67, 26.0, 0.5), n(69, 26.5, 0.25), n(67, 26.75, 0.25), n(64, 27.0, 0.5), n(62, 27.5, 0.5),
+        n(64, 28.0, 0.5), n(67, 28.5, 0.25), n(67, 28.75, 0.25), n(67, 29.0, 0.5), n(62, 29.5, 0.5),
+        n(64, 30.0, 0.5), n(67, 30.5, 0.25), n(64, 30.75, 0.25), n(62, 31.0, 0.5), n(60, 31.5, 0.5),
+        n(64, 32.0, 0.5), n(67, 32.5, 0.25), n(67, 32.75, 0.25), n(67, 33.0, 0.5), n(69, 33.5, 0.5),
+        n(64, 34.0, 0.25), n(67, 34.25, 0.25), n(64, 34.5, 0.5), n(67, 35.0, 0.25), n(64, 35.25, 0.25), n(62, 35.5, 0.5),
+        n(60, 36.0, 2.0),
+    )
+
     // Jingle Bells：C 大调，4 遍
     private val jingleTheme = listOf(
         n(64, 0), n(64, 1), n(64, 2, 2),
@@ -189,6 +212,14 @@ internal object BuiltinCharts {
     private val jasmineProgression = listOf(
         major(60), minor(57), major(65), major(67),
         major(60), minor(57), major(67), major(60),
+    )
+
+    private val wuxijingProgression = listOf(
+        major(60), major(65), minor(57), major(60),
+        major(60), major(67), minor(57), major(65),
+        minor(57), major(65), major(60), major(67),
+        major(65), major(60), major(67), major(60),
+        minor(57), major(67), major(60), major(60),
     )
 
     private val jingleProgression = listOf(
@@ -261,6 +292,15 @@ internal object BuiltinCharts {
                 repeatAt(jasmineA, 72.0),
             chords = chordBars(jasmineProgression, 4, 84),
             drumPattern = drumPattern(84, 4, listOf(0, 2), listOf(1, 3)),
+        ),
+        "wuxijing" to SynthSong(
+            id = "wuxijing",
+            bpm = 84,
+            beatsPerBar = 2,
+            totalBeats = 80,
+            melody = wuxijingFirst + repeatAt(wuxijingFirst, 40.0),
+            chords = chordBars(wuxijingProgression, 2, 80),
+            drumPattern = drumPattern(80, 2, listOf(0), listOf(1)),
         ),
         "jingle_bells" to SynthSong(
             id = "jingle_bells",
