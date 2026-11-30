@@ -20,7 +20,9 @@ import androidx.compose.foundation.lazy.itemsIndexed as columnItemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -50,11 +52,18 @@ fun ArtistListScreen(
     viewModel: BrowseViewModel,
     onBack: () -> Unit,
     onArtist: (String) -> Unit,
+    initialFocusArtist: String? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(state.artists.size) {
-        if (state.artists.isNotEmpty()) runCatching { firstFocus.requestFocus() }
+    val returnFocus = remember { FocusRequester() }
+    var applied by remember { mutableStateOf(false) }
+    LaunchedEffect(state.artists.isNotEmpty(), initialFocusArtist) {
+        if (!applied && state.artists.isNotEmpty()) {
+            applied = true
+            val target = if (initialFocusArtist != null) returnFocus else firstFocus
+            runCatching { target.requestFocus() }
+        }
     }
     BrowseScaffold(title = "歌手点歌", subtitle = "${state.artists.size} 位歌手", onBack = onBack) {
         if (state.artists.isEmpty()) {
@@ -65,7 +74,11 @@ fun ArtistListScreen(
                     ArtistRow(
                         group = group,
                         onArtist = onArtist,
-                        focusRequester = if (index == 0) firstFocus else null,
+                        focusRequester = when {
+                            group.artist == initialFocusArtist -> returnFocus
+                            index == 0 && initialFocusArtist == null -> firstFocus
+                            else -> null
+                        },
                     )
                 }
             }
@@ -137,6 +150,7 @@ fun LanguageListScreen(
     viewModel: BrowseViewModel,
     onBack: () -> Unit,
     onLanguage: (LanguageCategory) -> Unit,
+    initialFocusCategory: LanguageCategory? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val counts = remember(state.songs) {
@@ -144,8 +158,14 @@ fun LanguageListScreen(
     }
     val firstEnabledIndex = LanguageCategory.entries.indexOfFirst { (counts[it] ?: 0) > 0 }
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(state.songs.size) {
-        if (firstEnabledIndex >= 0) runCatching { firstFocus.requestFocus() }
+    val returnFocus = remember { FocusRequester() }
+    var applied by remember { mutableStateOf(false) }
+    LaunchedEffect(state.songs.isNotEmpty(), initialFocusCategory) {
+        if (!applied && state.songs.isNotEmpty()) {
+            applied = true
+            val target = if (initialFocusCategory != null) returnFocus else firstFocus
+            runCatching { target.requestFocus() }
+        }
     }
     BrowseScaffold(title = "语种点歌", subtitle = "中文 / 英文 / 纯音乐 / 在线", onBack = onBack) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -156,7 +176,11 @@ fun LanguageListScreen(
                     count = count,
                     enabled = count > 0,
                     onClick = { onLanguage(category) },
-                    focusRequester = if (index == firstEnabledIndex) firstFocus else null,
+                    focusRequester = when {
+                        category == initialFocusCategory -> returnFocus
+                        index == firstEnabledIndex && initialFocusCategory == null -> firstFocus
+                        else -> null
+                    },
                 )
             }
         }
@@ -271,7 +295,7 @@ fun FavoritesScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val songs = remember(state.favoriteIds, state.songs) {
         val byId = state.songs.associateBy { it.id }
-        state.favoriteIds.mapNotNull { byId[it] }
+        state.favoriteIds.distinct().mapNotNull { byId[it] }
     }
     BrowseScaffold(title = "我的收藏", subtitle = "${songs.size} 首", onBack = onBack) {
         SongGrid(
@@ -336,8 +360,12 @@ private fun SongGrid(
         return
     }
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(songs.size) {
-        runCatching { firstFocus.requestFocus() }
+    var applied by remember { mutableStateOf(false) }
+    LaunchedEffect(songs.isNotEmpty()) {
+        if (!applied && songs.isNotEmpty()) {
+            applied = true
+            runCatching { firstFocus.requestFocus() }
+        }
     }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 260.dp),

@@ -8,15 +8,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,7 +53,7 @@ import com.boai.baktv.ui.theme.BaktvTextPrimary
 import com.boai.baktv.ui.theme.BaktvTextSecondary
 import com.boai.baktv.ui.theme.NeonMagenta
 
-/** 搜索页：遥控器键盘 + 外接键盘输入，拼音首字母/全拼/歌名/歌手/标签。 */
+/** 搜索页：左侧键盘 + 右侧结果双栏，避免结果被顶栏/播放条压扁。 */
 @Composable
 fun SearchScreen(
     viewModel: SearchViewModel,
@@ -78,11 +78,11 @@ fun SearchScreen(
         Unit
     }
 
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxSize()
             .background(BaktvBackground)
-            .padding(24.dp)
+            .padding(20.dp)
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val code = event.utf16CodePoint
@@ -101,60 +101,84 @@ fun SearchScreen(
                 }
             },
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.width(640.dp).fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "搜索",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = BaktvTextPrimary,
+                    )
+                    Text(
+                        text = "拼音/歌名/歌手",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BaktvTextSecondary,
+                    )
+                }
+                FocusableButton("清空", onClick = viewModel::clear)
+                Spacer(Modifier.width(8.dp))
+                FocusableButton("返回", onBack)
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .background(BaktvSurface, RoundedCornerShape(12.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
                 Text(
-                    text = "搜索",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = BaktvTextPrimary,
+                    text = state.query.ifBlank { "输入关键词或拼音…" },
+                    style = MaterialTheme.typography.titleLarge,
+                    color = if (state.query.isBlank()) BaktvTextSecondary else BaktvTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip("全部", state.filter == null) { viewModel.setFilter(null) }
+                FilterChip("内置", state.filter == SongSource.BUILTIN) { viewModel.setFilter(SongSource.BUILTIN) }
+                FilterChip("在线", state.filter == SongSource.ONLINE) { viewModel.setFilter(SongSource.ONLINE) }
+                FilterChip("本地", state.filter == SongSource.LOCAL) { viewModel.setFilter(SongSource.LOCAL) }
+            }
+
+            TvKeyboard(
+                onKey = viewModel::append,
+                onBackspace = viewModel::backspace,
+                onConfirm = { confirm() },
+                firstFocusRequester = keyboardFocus,
+            )
+        }
+
+        Spacer(Modifier.width(20.dp))
+
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    text = "拼音首字母/全拼/歌名/歌手；例如 xxx = 小星星",
+                    text = "${state.results.size} 个结果",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = BaktvTextSecondary,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = "按「确定」把焦点移到结果",
                     style = MaterialTheme.typography.bodySmall,
                     color = BaktvTextSecondary,
                 )
             }
-            FocusableButton("清空", onClick = viewModel::clear)
-            Spacer(Modifier.width(10.dp))
-            FocusableButton("返回", onBack)
-        }
-
-        Spacer(Modifier.height(12.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .background(BaktvSurface, RoundedCornerShape(12.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
-                .padding(horizontal = 18.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Text(
-                text = state.query.ifBlank { "输入关键词或拼音首字母…" },
-                style = MaterialTheme.typography.headlineMedium,
-                color = if (state.query.isBlank()) BaktvTextSecondary else BaktvTextPrimary,
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FilterChip("全部", state.filter == null) { viewModel.setFilter(null) }
-            FilterChip("内置", state.filter == SongSource.BUILTIN) { viewModel.setFilter(SongSource.BUILTIN) }
-            FilterChip("在线", state.filter == SongSource.ONLINE) { viewModel.setFilter(SongSource.ONLINE) }
-            FilterChip("本地", state.filter == SongSource.LOCAL) { viewModel.setFilter(SongSource.LOCAL) }
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = "${state.results.size} 个结果",
-                style = MaterialTheme.typography.bodySmall,
-                color = BaktvTextSecondary,
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Spacer(Modifier.height(8.dp))
             if (state.results.isEmpty()) {
                 Text(
                     text = "没有找到歌曲。试试更短的关键词，或清空后浏览全部曲库。",
@@ -162,10 +186,8 @@ fun SearchScreen(
                     color = BaktvTextSecondary,
                 )
             } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(bottom = 8.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
@@ -179,14 +201,6 @@ fun SearchScreen(
                 }
             }
         }
-
-        Spacer(Modifier.height(8.dp))
-        TvKeyboard(
-            onKey = viewModel::append,
-            onBackspace = viewModel::backspace,
-            onConfirm = { confirm() },
-            firstFocusRequester = keyboardFocus,
-        )
     }
 }
 
@@ -194,10 +208,10 @@ fun SearchScreen(
 private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
     FocusableSurface(
         onClick = onClick,
-        modifier = Modifier.width(84.dp),
+        modifier = Modifier.width(80.dp),
         shape = RoundedCornerShape(10.dp),
         containerColor = if (selected) NeonMagenta.copy(alpha = 0.18f) else BaktvSurface,
-        contentPadding = PaddingValues(vertical = 6.dp, horizontal = 6.dp),
+        contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
     ) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(
@@ -227,7 +241,7 @@ private fun ResultCard(
             GradientCover(
                 seed = song.id,
                 title = song.title,
-                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)),
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)),
             )
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {

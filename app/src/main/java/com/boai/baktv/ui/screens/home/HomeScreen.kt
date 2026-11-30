@@ -3,14 +3,12 @@ package com.boai.baktv.ui.screens.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -20,30 +18,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.boai.baktv.data.browse.CategoryKey
 import com.boai.baktv.data.browse.songsForCategory
-import com.boai.baktv.data.model.Song
 import com.boai.baktv.ui.components.CategoryGlyph
 import com.boai.baktv.ui.components.CategoryTile
-import com.boai.baktv.ui.components.FocusableSurface
-import com.boai.baktv.ui.components.formatSongDurationMs
 import com.boai.baktv.ui.theme.BaktvBackground
 import com.boai.baktv.ui.theme.BaktvGold
-import com.boai.baktv.ui.theme.BaktvTextPrimary
 import com.boai.baktv.ui.theme.BaktvTextSecondary
-import com.boai.baktv.ui.theme.NeonCyan
-import com.boai.baktv.ui.theme.NeonMagenta
 
-/** 首页：KTV 分类网格 + 继续欢唱。 */
+/** 首页：Hero + 2×2 小卡 + 底部一排，KTV 风格。 */
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
@@ -52,15 +43,18 @@ fun HomeScreen(
     onOpenArtists: () -> Unit,
     onOpenLanguages: () -> Unit,
     onOpenFavorites: () -> Unit,
+    initialFocusKey: String? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val initialFocus = remember { FocusRequester() }
+    val returnFocus = remember { FocusRequester() }
     var initialFocusApplied by remember { mutableStateOf(false) }
 
-    LaunchedEffect(state.allSongs.isNotEmpty(), state.continueSong?.id) {
+    LaunchedEffect(state.allSongs.isNotEmpty(), initialFocusKey) {
         if (!initialFocusApplied && state.allSongs.isNotEmpty()) {
             initialFocusApplied = true
-            runCatching { initialFocus.requestFocus() }
+            val target = if (initialFocusKey != null) returnFocus else initialFocus
+            runCatching { target.requestFocus() }
         }
     }
 
@@ -76,21 +70,30 @@ fun HomeScreen(
     }
 
     val newestCount = songsForCategory(state.allSongs, CategoryKey.Newest).size
-    val tiles = listOf(
-        HomeTile("热歌新歌", "$newestCount 首", newestColors, CategoryGlyph.Mic) {
-            onOpenCategory(CategoryKey.Newest)
-        },
-        HomeTile("歌手点歌", "${state.artists.size} 位歌手", artistColors, CategoryGlyph.Person, onOpenArtists),
-        HomeTile("歌名点歌", "按歌名查找", searchColors, CategoryGlyph.Search, onSearch),
-        HomeTile("语种点歌", "中文/英文/纯音乐/在线", languageColors, CategoryGlyph.Globe, onOpenLanguages),
-        HomeTile("我的收藏", "${state.favoriteIds.size} 首", favoriteColors, CategoryGlyph.Heart, onOpenFavorites),
-        HomeTile("本地媒体", "${state.local.size} 首", localColors, CategoryGlyph.Folder) {
+    val hero = HomeTile(
+        key = "newest",
+        title = "热歌新歌",
+        subtitle = "$newestCount 首 · 最新加入",
+        colors = newestColors,
+        glyph = CategoryGlyph.Mic,
+        onClick = { onOpenCategory(CategoryKey.Newest) },
+    )
+    val rightTop = listOf(
+        HomeTile("artists", "歌手点歌", "${state.artists.size} 位歌手", artistColors, CategoryGlyph.Person, onOpenArtists),
+        HomeTile("search", "歌名点歌", "按歌名查找", searchColors, CategoryGlyph.Search, onSearch),
+    )
+    val rightBottom = listOf(
+        HomeTile("languages", "语种点歌", "中文/英文/纯音乐/在线", languageColors, CategoryGlyph.Globe, onOpenLanguages),
+        HomeTile("favorites", "我的收藏", "${state.favoriteIds.size} 首", favoriteColors, CategoryGlyph.Heart, onOpenFavorites),
+    )
+    val bottom = listOf(
+        HomeTile("local", "本地媒体", "${state.local.size} 首", localColors, CategoryGlyph.Folder) {
             onOpenCategory(CategoryKey.Local)
         },
-        HomeTile("在线曲库", "${state.online.size} 首", onlineColors, CategoryGlyph.Cloud) {
+        HomeTile("online", "在线曲库", "${state.online.size} 首", onlineColors, CategoryGlyph.Cloud) {
             onOpenCategory(CategoryKey.Online)
         },
-        HomeTile("内置金曲", "${state.builtin.size} 首", builtinColors, CategoryGlyph.Disc) {
+        HomeTile("builtin", "内置金曲", "${state.builtin.size} 首", builtinColors, CategoryGlyph.Disc) {
             onOpenCategory(CategoryKey.Builtin)
         },
     )
@@ -100,67 +103,106 @@ fun HomeScreen(
             .fillMaxSize()
             .background(BaktvBackground)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 32.dp, vertical = 12.dp),
+            .padding(horizontal = 24.dp, vertical = 10.dp),
     ) {
-        Text(
-            text = "曲库",
-            style = MaterialTheme.typography.headlineMedium,
-            color = BaktvTextPrimary,
-        )
-        Spacer(Modifier.height(4.dp))
         Text(
             text = statusText,
             style = MaterialTheme.typography.bodySmall,
             color = BaktvTextSecondary,
         )
         state.catalogStatus.error?.let { message ->
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
             ErrorBanner(message)
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            tiles.take(4).forEachIndexed { index, tile ->
-                CategoryTile(
-                    title = tile.title,
-                    subtitle = tile.subtitle,
-                    colors = tile.colors,
-                    glyph = tile.glyph,
-                    onClick = tile.onClick,
-                    modifier = Modifier.weight(1f),
-                    focusRequester = if (index == 0) initialFocus else null,
-                )
+            HomeTileCard(
+                tile = hero,
+                modifier = Modifier.weight(1.05f),
+                focusRequester = when {
+                    initialFocusKey == "newest" -> returnFocus
+                    initialFocusKey == null -> initialFocus
+                    else -> null
+                },
+                height = 212.dp,
+                emphasis = true,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    rightTop.forEach { tile ->
+                        HomeTileCard(
+                            tile,
+                            Modifier.weight(1f),
+                            focusRequester = if (tile.key == initialFocusKey) returnFocus else null,
+                            height = 100.dp,
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    rightBottom.forEach { tile ->
+                        HomeTileCard(
+                            tile,
+                            Modifier.weight(1f),
+                            focusRequester = if (tile.key == initialFocusKey) returnFocus else null,
+                            height = 100.dp,
+                        )
+                    }
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            tiles.drop(4).forEach { tile ->
-                CategoryTile(
-                    title = tile.title,
-                    subtitle = tile.subtitle,
-                    colors = tile.colors,
-                    glyph = tile.glyph,
-                    onClick = tile.onClick,
-                    modifier = Modifier.weight(1f),
+            bottom.forEach { tile ->
+                HomeTileCard(
+                    tile,
+                    Modifier.weight(1f),
+                    focusRequester = if (tile.key == initialFocusKey) returnFocus else null,
+                    height = 100.dp,
                 )
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(16.dp))
     }
 }
 
 private data class HomeTile(
+    val key: String,
     val title: String,
     val subtitle: String,
     val colors: List<Color>,
     val glyph: CategoryGlyph,
     val onClick: () -> Unit,
 )
+
+@Composable
+private fun HomeTileCard(
+    tile: HomeTile,
+    modifier: Modifier,
+    focusRequester: FocusRequester? = null,
+    height: Dp = 102.dp,
+    emphasis: Boolean = false,
+) {
+    CategoryTile(
+        title = tile.title,
+        subtitle = tile.subtitle,
+        colors = tile.colors,
+        glyph = tile.glyph,
+        onClick = tile.onClick,
+        modifier = modifier,
+        focusRequester = focusRequester,
+        height = height,
+        emphasis = emphasis,
+    )
+}
 
 @Composable
 private fun ErrorBanner(message: String) {
@@ -171,7 +213,7 @@ private fun ErrorBanner(message: String) {
         modifier = Modifier
             .fillMaxWidth()
             .background(Color(0xFF3A2A12), RoundedCornerShape(10.dp))
-            .padding(12.dp),
+            .padding(10.dp),
     )
 }
 

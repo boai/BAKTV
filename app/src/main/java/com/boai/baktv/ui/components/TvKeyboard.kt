@@ -61,7 +61,7 @@ private fun KeyButton(
     FocusableSurface(
         onClick = onClick,
         modifier = Modifier
-            .width(64.dp)
+            .width(56.dp)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
         shape = RoundedCornerShape(8.dp),
         contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
