@@ -174,6 +174,29 @@ object BuiltinSongs {
             """.trimIndent(),
         ),
         Song(
+            id = "builtin:fengyang",
+            title = "凤阳花鼓",
+            artist = "安徽民歌",
+            language = "zh",
+            tags = listOf("民歌", "安徽", "花鼓"),
+            durationSec = 40,
+            kind = MediaKind.SYNTH,
+            synthId = "fengyang",
+            license = LicenseInfo(PD, attribution = "安徽民歌，传统（佚名）"),
+            source = SongSource.BUILTIN,
+            addedAt = "2026-11-30",
+            lrc = """
+                [00:00.00]说凤阳 道凤阳
+                [00:05.00]凤阳本是好地方
+                [00:10.00]自从出了朱皇帝
+                [00:15.00]十年倒有九年荒
+                [00:20.00]大户人家卖骡马
+                [00:25.00]小户人家卖儿郎
+                [00:30.00]奴家没有儿郎卖
+                [00:35.00]身背花鼓走四方
+            """.trimIndent(),
+        ),
+        Song(
             id = "builtin:jingle_bells",
             title = "Jingle Bells",
             artist = "James Lord Pierpont",
