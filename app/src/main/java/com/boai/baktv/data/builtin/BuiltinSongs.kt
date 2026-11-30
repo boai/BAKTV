@@ -266,6 +266,29 @@ object BuiltinSongs {
             """.trimIndent(),
         ),
         Song(
+            id = "builtin:lanhuahua",
+            title = "兰花花",
+            artist = "陕北民歌",
+            language = "zh",
+            tags = listOf("民歌", "陕北"),
+            durationSec = 51,
+            kind = MediaKind.SYNTH,
+            synthId = "lanhuahua",
+            license = LicenseInfo(PD, attribution = "陕北民歌，传统（佚名）"),
+            source = SongSource.BUILTIN,
+            addedAt = "2026-11-30",
+            lrc = """
+                [00:00.00]青线线那个蓝线线 蓝格英英的彩
+                [00:06.32]生下一个兰花花 实实的爱死人
+                [00:12.63]五谷里那个田苗子 数上高粱高
+                [00:18.95]一十三省的女儿哟 数上兰花花好
+                [00:25.26]青线线那个蓝线线 蓝格英英的彩
+                [00:31.58]生下一个兰花花 实实的爱死人
+                [00:37.89]五谷里那个田苗子 数上高粱高
+                [00:44.21]一十三省的女儿哟 数上兰花花好
+            """.trimIndent(),
+        ),
+        Song(
             id = "builtin:jingle_bells",
             title = "Jingle Bells",
             artist = "James Lord Pierpont",
