@@ -254,6 +254,26 @@ internal object BuiltinCharts {
         n(60, 30.0, 0.5), n(60, 30.5, 0.5), n(60, 31.0, 1.0),
     )
 
+    // 绣荷包：C 大调五声，2/4，16 小节 × 2 遍；旋律按传统山西民歌简谱转写
+    private val xiuhebaoFirst = listOf(
+        n(67, 0.0, 0.5), n(67, 0.5, 0.5), n(72, 1.0, 0.5), n(74, 1.5, 0.5),
+        n(67, 2.0, 0.5), n(65, 2.5, 0.5), n(67, 3.0, 1.0),
+        n(72, 4.0, 0.25), n(67, 4.25, 0.25), n(69, 4.5, 0.25), n(67, 4.75, 0.25), n(65, 5.0, 0.25), n(62, 5.25, 0.75),
+        n(60, 6.0, 2.0),
+        n(62, 8.0, 0.5), n(67, 8.5, 0.5), n(72, 9.0, 1.0),
+        n(67, 10.0, 0.25), n(69, 10.25, 0.25), n(65, 10.5, 0.25), n(62, 10.75, 0.25), n(60, 11.0, 1.0),
+        n(65, 12.0, 0.25), n(65, 12.25, 0.25), n(62, 12.5, 0.25), n(60, 12.75, 0.25), n(62, 13.0, 0.5), n(69, 13.5, 0.5),
+        n(67, 14.0, 2.0),
+        n(67, 16.0, 0.5), n(67, 16.5, 0.5), n(72, 17.0, 0.5), n(74, 17.5, 0.5),
+        n(67, 18.0, 0.5), n(65, 18.5, 0.5), n(67, 19.0, 1.0),
+        n(72, 20.0, 0.25), n(67, 20.25, 0.25), n(69, 20.5, 0.25), n(67, 20.75, 0.25), n(65, 21.0, 0.25), n(62, 21.25, 0.75),
+        n(60, 22.0, 2.0),
+        n(62, 24.0, 0.5), n(67, 24.5, 0.5), n(72, 25.0, 1.0),
+        n(67, 26.0, 0.25), n(69, 26.25, 0.25), n(65, 26.5, 0.25), n(62, 26.75, 0.25), n(60, 27.0, 1.0),
+        n(65, 28.0, 0.25), n(67, 28.25, 0.25), n(67, 28.5, 0.25), n(69, 28.75, 0.25), n(60, 29.0, 1.0),
+        n(67, 30.0, 0.5), n(65, 30.5, 0.5), n(67, 31.0, 1.0),
+    )
+
     // Jingle Bells：C 大调，4 遍
     private val jingleTheme = listOf(
         n(64, 0), n(64, 1), n(64, 2, 2),
@@ -371,6 +391,13 @@ internal object BuiltinCharts {
         major(67), major(60), major(67), major(60),
         major(65), major(60), major(67), major(60),
         major(65), major(60), major(67), major(60),
+    )
+
+    private val xiuhebaoProgression = listOf(
+        major(60), major(67), major(60), major(67),
+        major(60), major(67), major(65), major(67),
+        major(60), major(67), major(60), major(67),
+        major(60), major(67), major(65), major(67),
     )
 
     private val jingleProgression = listOf(
@@ -521,6 +548,15 @@ internal object BuiltinCharts {
             melody = yangliuqingFirst + repeatAt(yangliuqingFirst, 32.0),
             chords = chordBars(yangliuqingProgression, 2, 64),
             drumPattern = drumPattern(64, 2, listOf(0), listOf(1)),
+        ),
+        "xiuhebao" to SynthSong(
+            id = "xiuhebao",
+            bpm = 80,
+            beatsPerBar = 2,
+            totalBeats = 64,
+            melody = xiuhebaoFirst + repeatAt(xiuhebaoFirst, 32.0),
+            chords = chordBars(xiuhebaoProgression, 2, 64),
+            drumPattern = drumPattern(64, 2, listOf(0), listOf(1), hatStep = 1.0),
         ),
         "jingle_bells" to SynthSong(
             id = "jingle_bells",
