@@ -284,7 +284,7 @@ private fun Controls(
         )
         FocusableButton("下一首", viewModel::next)
         Spacer(Modifier.weight(1f))
-        FocusableButton("退出", onExit)
+        FocusableButton("返回", onExit)
     }
 }
 
