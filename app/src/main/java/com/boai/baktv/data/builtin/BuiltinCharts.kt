@@ -181,6 +181,15 @@ internal object BuiltinCharts {
         n(69, 28.0, 1.0), n(67, 29.0, 1.0), n(64, 30.0, 1.0), n(62, 31.0, 1.0),
     )
 
+    // 放马山歌：C 大调五声，2/4，6 小节 × 4 遍；旋律按传统简谱转写
+    private val fangmaFirst = listOf(
+        n(64, 0.0, 0.5), n(64, 0.5, 0.25), n(64, 0.75, 0.25), n(62, 1.0, 0.5), n(72, 1.5, 0.5),
+        n(64, 2.0, 0.25), n(64, 2.25, 0.25), n(64, 2.5, 0.25), n(62, 2.75, 0.25), n(72, 3.0, 0.25), n(62, 3.25, 0.25), n(64, 3.5, 0.25), n(62, 3.75, 0.25),
+        n(62, 4.0, 1.0), n(60, 5.0, 0.5), n(69, 5.5, 0.5),
+        n(64, 6.0, 0.5), n(64, 6.5, 0.25), n(64, 6.75, 0.25), n(62, 7.0, 0.5), n(72, 7.5, 0.5),
+        n(62, 8.0, 0.5), n(62, 8.5, 0.5), n(72, 9.0, 0.5), n(69, 9.5, 0.5),
+    )
+
     // Jingle Bells：C 大调，4 遍
     private val jingleTheme = listOf(
         n(64, 0), n(64, 1), n(64, 2, 2),
@@ -269,6 +278,11 @@ internal object BuiltinCharts {
     private val fengyangProgression = listOf(
         major(60), major(60), major(65), major(60),
         major(65), major(67), major(60), major(67),
+    )
+
+    private val fangmaProgression = listOf(
+        major(60), major(67), major(60),
+        major(60), major(67), major(60),
     )
 
     private val jingleProgression = listOf(
@@ -368,6 +382,18 @@ internal object BuiltinCharts {
             melody = fengyangFirst + repeatAt(fengyangFirst, 32.0),
             chords = chordBars(fengyangProgression, 4, 64),
             drumPattern = drumPattern(64, 4, listOf(0, 2), listOf(1, 3)),
+        ),
+        "fangma" to SynthSong(
+            id = "fangma",
+            bpm = 88,
+            beatsPerBar = 2,
+            totalBeats = 48,
+            melody = fangmaFirst +
+                repeatAt(fangmaFirst, 12.0) +
+                repeatAt(fangmaFirst, 24.0) +
+                repeatAt(fangmaFirst, 36.0),
+            chords = chordBars(fangmaProgression, 2, 48),
+            drumPattern = drumPattern(48, 2, listOf(0), listOf(1)),
         ),
         "jingle_bells" to SynthSong(
             id = "jingle_bells",

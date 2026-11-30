@@ -197,6 +197,33 @@ object BuiltinSongs {
             """.trimIndent(),
         ),
         Song(
+            id = "builtin:fangma",
+            title = "放马山歌",
+            artist = "云南民歌",
+            language = "zh",
+            tags = listOf("民歌", "云南", "山歌"),
+            durationSec = 33,
+            kind = MediaKind.SYNTH,
+            synthId = "fangma",
+            license = LicenseInfo(PD, attribution = "云南民歌，传统（佚名）"),
+            source = SongSource.BUILTIN,
+            addedAt = "2026-11-30",
+            lrc = """
+                [00:00.00]正月放马喔噜噜的正月正哟
+                [00:02.73]赶起马来登路程
+                [00:05.45]哟哦 登路程
+                [00:08.18]二月放马喔噜噜的百草发哟
+                [00:10.91]小马吃草顺山爬
+                [00:13.64]哟哦 顺山爬
+                [00:16.36]正月放马喔噜噜的正月正哟
+                [00:19.09]赶起马来登路程
+                [00:21.82]哟哦 登路程
+                [00:24.55]二月放马喔噜噜的百草发哟
+                [00:27.27]小马吃草顺山爬
+                [00:30.00]哟哦 顺山爬
+            """.trimIndent(),
+        ),
+        Song(
             id = "builtin:jingle_bells",
             title = "Jingle Bells",
             artist = "James Lord Pierpont",
