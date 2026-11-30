@@ -12,9 +12,9 @@ import org.junit.Test
 class BuiltinSongsTest {
 
     @Test
-    fun `内置曲目 id 唯一且有许可信息`() {
-        assertTrue(BuiltinSongs.songs.size >= 8)
-        assertEquals(BuiltinSongs.songs.size, BuiltinSongs.songs.map { it.id }.toSet().size)
+    fun `18 首内置曲目 id 唯一且有许可信息`() {
+        assertEquals(18, BuiltinSongs.songs.size)
+        assertEquals(18, BuiltinSongs.songs.map { it.id }.toSet().size)
         BuiltinSongs.songs.forEach { song ->
             assertEquals(SongSource.BUILTIN, song.source)
             assertNotNull("缺少许可：${song.title}", song.license)

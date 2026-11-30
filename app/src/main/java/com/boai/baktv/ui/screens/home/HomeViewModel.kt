@@ -30,14 +30,15 @@ class HomeViewModel(private val container: AppContainer) {
         container.settings.continueSongId,
         container.settings.continuePositionMs,
     ) { songs, queue, status, continueId, continuePosition ->
+        val builtin = songs.filter { it.source == SongSource.BUILTIN }
         val online = songs
             .filter { it.source == SongSource.ONLINE }
             .sortedByDescending { it.addedAt ?: "" }
         HomeUiState(
-            builtin = songs.filter { it.source == SongSource.BUILTIN },
+            builtin = builtin,
             online = online,
             local = songs.filter { it.source == SongSource.LOCAL },
-            newest = online.take(20),
+            newest = newestSongs(builtin, online),
             continueSong = songs.firstOrNull { it.id == continueId },
             continuePositionMs = continuePosition,
             queueCount = queue.size,
@@ -49,3 +50,12 @@ class HomeViewModel(private val container: AppContainer) {
         initialValue = HomeUiState(),
     )
 }
+
+/** 「最新加入」：在线曲目 + 带 addedAt 的内置曲目，按日期倒序取前 limit 首。 */
+internal fun newestSongs(
+    builtin: List<Song>,
+    online: List<Song>,
+    limit: Int = 20,
+): List<Song> = (online + builtin.filter { !it.addedAt.isNullOrBlank() })
+    .sortedByDescending { it.addedAt ?: "" }
+    .take(limit)
