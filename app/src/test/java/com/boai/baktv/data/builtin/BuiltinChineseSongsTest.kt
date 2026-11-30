@@ -60,4 +60,9 @@ class BuiltinChineseSongsTest {
     fun `放马山歌已内置且歌词与编曲有效`() {
         assertPlayable("builtin:fangma", "放马山歌", "云南民歌")
     }
+
+    @Test
+    fun `孟姜女已内置且歌词与编曲有效`() {
+        assertPlayable("builtin:mengjiangnv", "孟姜女", "江苏民歌")
+    }
 }
