@@ -169,6 +169,18 @@ internal object BuiltinCharts {
         n(69, 38.0, 2.0),
     )
 
+    // 凤阳花鼓：C 大调五声，4/4，8 小节 × 2 段；旋律按传统简谱转写
+    private val fengyangFirst = listOf(
+        n(69, 0.0, 1.0), n(69, 1.0, 1.0), n(67, 2.0, 1.0), n(64, 3.0, 1.0),
+        n(69, 4.0, 1.0), n(69, 5.0, 1.0), n(67, 6.0, 1.0), n(64, 7.0, 1.0),
+        n(64, 8.0, 1.5), n(67, 9.5, 0.5), n(69, 10.0, 1.0), n(72, 11.0, 1.0),
+        n(69, 12.0, 1.0), n(67, 13.0, 1.0), n(64, 14.0, 0.5), n(60, 14.5, 0.5), n(62, 15.0, 1.0),
+        n(60, 16.0, 1.5), n(62, 17.5, 0.5), n(64, 18.0, 1.0), n(67, 19.0, 1.0),
+        n(64, 20.0, 1.0), n(62, 21.0, 1.0), n(60, 22.0, 1.0), n(62, 23.0, 1.0),
+        n(69, 24.0, 0.5), n(69, 24.5, 0.5), n(67, 25.0, 0.5), n(64, 25.5, 0.5), n(67, 26.0, 0.5), n(69, 26.5, 0.5), n(72, 27.0, 1.0),
+        n(69, 28.0, 1.0), n(67, 29.0, 1.0), n(64, 30.0, 1.0), n(62, 31.0, 1.0),
+    )
+
     // Jingle Bells：C 大调，4 遍
     private val jingleTheme = listOf(
         n(64, 0), n(64, 1), n(64, 2, 2),
@@ -252,6 +264,11 @@ internal object BuiltinCharts {
         major(65), major(60), major(67), major(60),
         major(65), major(67), major(60), major(60),
         major(67), major(60), major(67), major(60),
+    )
+
+    private val fengyangProgression = listOf(
+        major(60), major(60), major(65), major(60),
+        major(65), major(67), major(60), major(67),
     )
 
     private val jingleProgression = listOf(
@@ -342,6 +359,15 @@ internal object BuiltinCharts {
             melody = zizhudiaoFirst + repeatAt(zizhudiaoFirst, 40.0),
             chords = chordBars(zizhudiaoProgression, 2, 80),
             drumPattern = drumPattern(80, 2, listOf(0), listOf(1)),
+        ),
+        "fengyang" to SynthSong(
+            id = "fengyang",
+            bpm = 96,
+            beatsPerBar = 4,
+            totalBeats = 64,
+            melody = fengyangFirst + repeatAt(fengyangFirst, 32.0),
+            chords = chordBars(fengyangProgression, 4, 64),
+            drumPattern = drumPattern(64, 4, listOf(0, 2), listOf(1, 3)),
         ),
         "jingle_bells" to SynthSong(
             id = "jingle_bells",
