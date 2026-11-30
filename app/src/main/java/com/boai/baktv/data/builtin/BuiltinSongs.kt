@@ -124,6 +124,29 @@ object BuiltinSongs {
             """.trimIndent(),
         ),
         Song(
+            id = "builtin:wuxijing",
+            title = "无锡景",
+            artist = "江苏民歌",
+            language = "zh",
+            tags = listOf("民歌", "江苏", "江南"),
+            durationSec = 57,
+            kind = MediaKind.SYNTH,
+            synthId = "wuxijing",
+            license = LicenseInfo(PD, attribution = "江苏民歌，传统（佚名）"),
+            source = SongSource.BUILTIN,
+            addedAt = "2026-11-30",
+            lrc = """
+                [00:00.00]我有一段情呀 唱拨拉诸公听
+                [00:05.71]诸公各位 静呀静静心呀
+                [00:11.43]让我来唱一段 无锡景呀
+                [00:17.14]细细呀到到呀 唱拨拉诸公听
+                [00:28.57]我有一段情呀 唱拨拉诸公听
+                [00:34.29]诸公各位 静呀静静心呀
+                [00:40.00]让我来唱一段 无锡景呀
+                [00:45.71]细细呀到到呀 唱拨拉诸公听
+            """.trimIndent(),
+        ),
+        Song(
             id = "builtin:jingle_bells",
             title = "Jingle Bells",
             artist = "James Lord Pierpont",

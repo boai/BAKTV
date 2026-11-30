@@ -1,0 +1,48 @@
+package com.boai.baktv.data.builtin
+
+import com.boai.baktv.data.lyrics.LrcParser
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** 2026-11-30 新增的 10 首中文公版歌：元数据、歌词与编曲完整性。 */
+class BuiltinChineseSongsTest {
+
+    private fun song(id: String) = BuiltinSongs.songs.firstOrNull { it.id == id }
+
+    private fun assertPlayable(id: String, title: String, artist: String) {
+        val song = song(id)
+        assertNotNull("缺少曲目：$title", song)
+        song!!
+        assertEquals(title, song.title)
+        assertEquals(artist, song.artist)
+        assertEquals("2026-11-30", song.addedAt)
+        assertEquals("zh", song.language)
+        assertTrue("缺少民歌标签：$title", song.tags.contains("民歌"))
+        assertNotNull("缺少歌词：$title", song.lrc)
+        val chart = BuiltinSongs.chartFor(song.synthId)
+        assertNotNull("缺少编曲：$title", chart)
+        chart!!
+        assertTrue("旋律为空：$title", chart.melody.isNotEmpty())
+        assertTrue("和弦为空：$title", chart.chords.isNotEmpty())
+        assertEquals(
+            "时长不一致：$title",
+            song.durationSec!!.toDouble(),
+            chart.totalBeats * 60.0 / chart.bpm,
+            1.5,
+        )
+        val lines = LrcParser.parse(song.lrc!!)
+        assertTrue("歌词为空：$title", lines.isNotEmpty())
+        assertEquals("首行歌词不在 00:00：$title", 0L, lines.first().startMs)
+        assertTrue(
+            "末行歌词超出曲长：$title",
+            lines.last().startMs < song.durationSec!! * 1000L,
+        )
+    }
+
+    @Test
+    fun `无锡景已内置且歌词与编曲有效`() {
+        assertPlayable("builtin:wuxijing", "无锡景", "江苏民歌")
+    }
+}
