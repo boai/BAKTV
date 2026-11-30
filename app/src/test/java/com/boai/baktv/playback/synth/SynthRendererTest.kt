@@ -1,12 +1,17 @@
 package com.boai.baktv.playback.synth
 
+import com.boai.baktv.data.builtin.BuiltinSongs
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.sqrt
 
 class SynthRendererTest {
+
+    private fun rms(pcm: ShortArray): Double =
+        sqrt(pcm.sumOf { it.toDouble() * it } / pcm.size.coerceAtLeast(1))
 
     private fun chart() = SynthSong(
         id = "test",
@@ -49,5 +54,19 @@ class SynthRendererTest {
         assertEquals(8_000, out.frameCount)
         assertTrue(out.accompanimentPcm.any { it != 0.toShort() })
         assertTrue(out.melodyPcm.all { it == 0.toShort() })
+    }
+
+    @Test
+    fun `所有内置曲目旋律轨与伴奏轨都有声音`() = runTest {
+        BuiltinSongs.songs.forEach { song ->
+            val chart = BuiltinSongs.chartFor(song.synthId)
+            assertTrue("缺少编曲：${song.title}", chart != null)
+            val out = SynthRenderer(sampleRate = 4000).render(chart!!)
+            val melodyRms = rms(out.melodyPcm)
+            val accompanimentRms = rms(out.accompanimentPcm)
+            println("${song.title}: melodyRms=$melodyRms accompanimentRms=$accompanimentRms")
+            assertTrue("旋律轨静音：${song.title}", melodyRms > 100.0)
+            assertTrue("伴奏轨静音：${song.title}", accompanimentRms > 100.0)
+        }
     }
 }
