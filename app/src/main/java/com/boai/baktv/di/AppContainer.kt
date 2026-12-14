@@ -14,6 +14,7 @@ import com.boai.baktv.data.ktv.KtvController
 import com.boai.baktv.data.lyrics.DefaultLyricsProvider
 import com.boai.baktv.data.lyrics.LyricsRepository
 import com.boai.baktv.data.nas.NasRepository
+import com.boai.baktv.data.nas.SftpNasClient
 import com.boai.baktv.data.nas.WebDavClient
 import com.boai.baktv.data.model.Catalog
 import com.boai.baktv.data.model.MediaKind
@@ -26,6 +27,7 @@ import com.boai.baktv.data.remote.RemoteController
 import com.boai.baktv.data.settings.SettingsRepository
 import com.boai.baktv.data.settings.settingsDataStore
 import com.boai.baktv.playback.EngineFactory
+import com.boai.baktv.playback.SftpDataSource
 import com.boai.baktv.playback.MediaPlayerEngine
 import com.boai.baktv.playback.PlayerController
 import com.boai.baktv.playback.synth.SynthPlayer
@@ -78,11 +80,15 @@ class AppContainer(context: Context) {
         scope = scope,
         cacheDir = File(appContext.cacheDir, "imports"),
     )
+    val sftpNas = SftpNasClient(
+        keyFile = File(appContext.filesDir, "nas_key.pem"),
+    )
     val nas = NasRepository(
         settings = settings,
         dav = WebDavClient(client),
         json = json,
         indexFile = File(appContext.filesDir, "nas-library.json"),
+        sftp = sftpNas,
     )
     val onlineSearch = OnlineSearchRepository(
         source = BilibiliSource(
@@ -111,12 +117,16 @@ class AppContainer(context: Context) {
         if (song.kind == MediaKind.SYNTH) {
             SynthPlayer(appContext)
         } else {
-            MediaPlayerEngine(appContext) { url, songId ->
-                buildMap {
-                    nas.authHeaderFor(url)?.let { put("Authorization", it) }
-                    putAll(OnlineMediaHeaders.forRequest(url, songId))
-                }
-            }
+            MediaPlayerEngine(
+                context = appContext,
+                headerProvider = { url, songId ->
+                    buildMap {
+                        nas.authHeaderFor(url)?.let { put("Authorization", it) }
+                        putAll(OnlineMediaHeaders.forRequest(url, songId))
+                    }
+                },
+                sftpSourceFactory = { SftpDataSource(nas, sftpNas) },
+            )
         }
     }
 

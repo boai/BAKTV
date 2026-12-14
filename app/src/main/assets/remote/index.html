@@ -127,14 +127,28 @@ label{display:block;font-size:12px;color:var(--muted);margin:12px 0 5px}
     <div class="card">
       <div class="queue-head"><h2>NAS 曲库</h2><button id="btnScan" type="button">重新扫描</button></div>
       <div class="status" id="nasStatus">未配置</div>
-      <label for="nasUrl">WebDAV 地址</label>
-      <input class="input" id="nasUrl" placeholder="http://192.168.1.10:5005/music" autocapitalize="off" autocorrect="off">
-      <label for="nasUser">用户名（可留空）</label>
-      <input class="input" id="nasUser" autocomplete="username">
-      <label for="nasPass">密码（可留空）</label>
+      <label for="nasHost">NAS 地址（局域网 IP 或主机名）</label>
+      <input class="input" id="nasHost" placeholder="192.168.1.25" autocapitalize="off" autocorrect="off">
+      <label for="nasFolder">NAS 文件夹（点「浏览文件夹」选择）</label>
+      <input class="input" id="nasFolder" placeholder="例如 /share/CACHEDEV2_DATA/Data/Musics/MV" autocapitalize="off" autocorrect="off" readonly>
+      <label for="nasUser">用户名</label>
+      <input class="input" id="nasUser" placeholder="如 boai" autocomplete="username" autocapitalize="off">
+      <label for="nasPass">密码（可留空，使用已配置的 SSH 密钥）</label>
       <input class="input" id="nasPass" type="password" autocomplete="current-password">
-      <div class="actions"><button id="btnSaveNas" class="primary" type="button">保存并扫描</button></div>
-      <div class="hint">群晖在「控制面板 → 文件服务 → WebDAV」启用；QNAP/Nextcloud 同理。地址要指向音乐根目录。扫描只建索引，不复制文件。</div>
+      <div class="actions">
+        <button id="btnSaveNas" class="primary" type="button">保存并扫描</button>
+        <button id="btnBrowseNas" type="button">浏览文件夹</button>
+      </div>
+      <div id="nasFolderBox" hidden style="margin-top:10px">
+        <div class="status" id="nasFolderStatus">当前文件夹：/</div>
+        <div class="actions">
+          <button id="nasUseFolder" class="primary" type="button">选这个文件夹</button>
+          <button id="nasUpFolder" type="button">上一级</button>
+          <button id="nasCloseFolder" type="button">关闭</button>
+        </div>
+        <div class="list" id="nasFolderList" style="margin-top:8px"></div>
+      </div>
+      <div class="hint">直接使用局域网 NAS 地址（不需要 WebDAV），通过 SSH/SFTP 读取 NAS 上的文件。填地址和用户名后点「浏览文件夹」逐级选择曲库目录；密码可留空（使用已配置的 SSH 密钥）。扫描只建索引，不复制文件。</div>
     </div>
     <div class="card">
       <div class="queue-head"><h2>开放曲库</h2><button id="btnCatalog" type="button">检查更新</button></div>

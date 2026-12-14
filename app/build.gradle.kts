@@ -76,6 +76,7 @@ dependencies {
     implementation(libs.pinyin4j)
     implementation(libs.nanohttpd)
     implementation(libs.zxing.core)
+    implementation(libs.jsch)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

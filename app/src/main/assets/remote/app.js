@@ -1,6 +1,6 @@
 (function () {
   var BASE = location.pathname.charAt(location.pathname.length - 1) === "/" ? location.pathname : location.pathname + "/";
-  var state = null, results = [], filter = "all", tab = "pick", searchTimer = null, busy = false, loadSeq = 0;
+  var state = null, results = [], filter = "all", tab = "pick", searchTimer = null, busy = false, loadSeq = 0, nasFolderParent = null, nasFolderCurrent = "", nasFolderList = [];
   var SOURCE = { NAS: "NAS", LOCAL: "本机", ONLINE: "在线", BUILTIN: "内置" };
   function el(id) { return document.getElementById(id); }
   function esc(v) {
@@ -96,7 +96,7 @@
     } else if (n.found) {
       text = "NAS 曲库 <b>" + n.found + "</b> 首" + (n.scannedAt ? " · 上次扫描 " + esc(n.scannedAt.substring(0, 16).replace("T", " ")) : "");
     } else {
-      text = "未配置 NAS。填入 WebDAV 地址后保存即可扫描。";
+      text = "未配置 NAS。填局域网 NAS 地址并点「浏览文件夹」选择目录后保存即可扫描。";
     }
     el("nasStatus").innerHTML = text;
     var c = state.catalog || {};
@@ -233,11 +233,69 @@
       .then(refresh).catch(function (err) { toast(err.message); });
   });
 
+  function renderNasFolders() {
+    el("nasFolderStatus").textContent = "当前文件夹：" + nasFolderCurrent;
+    el("nasUpFolder").hidden = !nasFolderParent;
+    var list = el("nasFolderList");
+    var html = "";
+    if (nasFolderList.length) {
+      nasFolderList.forEach(function (f) {
+        html += '<div class="row">' +
+          '<div class="meta"><div class="title">📁 ' + esc(f.name) + '</div><div class="sub">' + esc(f.path) + "</div></div>" +
+          '<button class="play" type="button" data-nas-path="' + esc(f.path) + '">打开</button>' +
+          "</div>";
+      });
+    } else {
+      html = '<div class="empty">这个文件夹下没有子文件夹，可以点「选这个文件夹」或「上一级」。</div>';
+    }
+    list.innerHTML = html;
+  }
+
+  function browseNas(folderPath) {
+    var address = el("nasHost").value.trim();
+    if (!address) { toast("请输入 NAS 局域网地址"); return; }
+    el("nasFolderBox").hidden = false;
+    el("nasFolderStatus").textContent = "正在读取文件夹…";
+    el("nasFolderList").innerHTML = "";
+    nasFolderList = [];
+    api("api/nas/folders", {
+      address: address,
+      username: el("nasUser").value,
+      password: el("nasPass").value,
+      folder: folderPath || el("nasFolder").value.trim() || "/",
+    }).then(function (r) {
+      nasFolderCurrent = r.current || "/";
+      nasFolderParent = r.parent || null;
+      nasFolderList = r.folders || [];
+      el("nasFolder").value = nasFolderCurrent;
+      renderNasFolders();
+    }).catch(function (e) {
+      el("nasFolderStatus").textContent = e.message;
+      el("nasFolderList").innerHTML = "";
+    });
+  }
+
+  el("btnBrowseNas").onclick = function () { browseNas(el("nasFolder").value.trim() || "/"); };
+  el("nasUpFolder").onclick = function () { if (nasFolderParent) browseNas(nasFolderParent); };
+  el("nasUseFolder").onclick = function () {
+    if (nasFolderCurrent) el("nasFolder").value = nasFolderCurrent;
+    el("nasFolderBox").hidden = true;
+    toast("已选择文件夹，点「保存并扫描」生效");
+  };
+  el("nasCloseFolder").onclick = function () { el("nasFolderBox").hidden = true; };
+  el("nasFolderList").addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-nas-path]");
+    if (!btn) return;
+    browseNas(btn.getAttribute("data-nas-path"));
+  });
+
   el("btnSaveNas").onclick = function () {
-    var baseUrl = el("nasUrl").value.trim();
-    if (!/^https?:\/\//.test(baseUrl)) { toast("地址要以 http:// 或 https:// 开头"); return; }
+    var address = el("nasHost").value.trim();
+    var folder = el("nasFolder").value.trim();
+    if (!address) { toast("请输入 NAS 局域网地址"); return; }
+    if (!folder) { toast("请先点「浏览文件夹」选择 NAS 文件夹"); return; }
     el("btnSaveNas").disabled = true;
-    api("api/nas", { baseUrl: baseUrl, username: el("nasUser").value, password: el("nasPass").value, autoScan: true })
+    api("api/nas", { address: address, folder: folder, username: el("nasUser").value, password: el("nasPass").value, autoScan: true })
       .then(function (r) { toast(r.message || "已保存"); refresh(); })
       .catch(function (err) { toast(err.message); })
       .finally(function () { el("btnSaveNas").disabled = false; });

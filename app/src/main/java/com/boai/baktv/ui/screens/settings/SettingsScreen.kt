@@ -70,6 +70,7 @@ fun SettingsScreen(
         NasConfigDialog(
             initial = state.nasConfig,
             onSave = viewModel::saveNasConfig,
+            onListFolders = viewModel::listNasFolders,
             onDismiss = { showNasConfig = false },
         )
     }
@@ -218,8 +219,8 @@ private fun NasSection(
     }
     Spacer(Modifier.height(6.dp))
     Text(
-        "电视端：点「配置 NAS」后选择 NAS 地址/用户名/密码字段，用屏幕键盘输入并保存，电视会自动扫描。" +
-            " 手机端：点「手机扫码配置」→ 手机页面底部「曲库/NAS」。群晖在控制面板 → 文件服务 → WebDAV；地址示例 http://192.168.1.10:5005/music。",
+        "电视端：点「配置 NAS」填局域网 NAS 地址和用户名（密码可留空，使用已配置的 SSH 密钥），再点「浏览文件夹」选择曲库目录并保存。" +
+            " 手机端：点「手机扫码配置」→ 手机页面底部「曲库/NAS」。不需要 WebDAV。",
         fontSize = 11.sp,
         color = BaktvTextSecondary,
     )

@@ -27,6 +27,7 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.ArrayDeque
+import java.util.concurrent.atomic.AtomicLong
 
 @Serializable
 data class NasIndex(
@@ -54,6 +55,7 @@ class NasRepository(
     private val json: Json,
     private val indexFile: File,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val sftp: SftpNasClient? = null,
 ) {
 
     private val _songs = MutableStateFlow<List<Song>>(emptyList())
@@ -63,6 +65,7 @@ class NasRepository(
     val status: StateFlow<NasStatus> = _status.asStateFlow()
 
     private val mutex = Mutex()
+    private val scanToken = AtomicLong(0)
     @Volatile
     private var config: NasConfig = NasConfig()
     private val lyricsCache = mutableMapOf<String, String>()
@@ -92,7 +95,50 @@ class NasRepository(
         entries.count { !it.isDirectory && LocalMediaFormats.allowed(it.name) }
     }
 
+    /** 浏览局域网 NAS（SFTP）上的文件夹，供配置页面选择曲库目录。 */
+    suspend fun listLocalFolders(
+        host: String,
+        username: String,
+        password: String,
+        folderPath: String,
+    ): Result<List<DavEntry>> = withContext(io) {
+        runCatching {
+            val client = sftp ?: error("未初始化局域网 NAS 连接")
+            val path = folderPath.trim().ifEmpty { "/" }
+            val config = NasConfigFactory.createLocal(host, path, username, password).getOrThrow()
+            val entries = client.list(config, config.baseUrl)
+            NasFolder.filterFolders(entries, config.baseUrl)
+        }
+    }
+
+    /** 播放器按 sftp:// 地址取文件时，确认主机与当前配置一致并返回连接配置。 */
+    fun sftpPlaybackConfig(url: String): NasConfig? {
+        val cfg = config
+        if (!cfg.isSftp || !cfg.configured) return null
+        val requested = SftpLocation.parse(url) ?: return null
+        val required = SftpLocation.parse(cfg.baseUrl) ?: return null
+        if (requested.first != required.first) return null
+        return cfg
+    }
+
+    /** 浏览 NAS 上的文件夹（只返回子目录），供配置页面选择曲库目录。 */
+    suspend fun listFolders(
+        baseUrl: String,
+        username: String,
+        password: String,
+        folderUrl: String,
+    ): Result<List<DavEntry>> = withContext(io) {
+        runCatching {
+            val config = NasConfigFactory.create(baseUrl, username, password).getOrThrow()
+            val target = folderUrl.trim().ifEmpty { config.baseUrl }
+            val requestUrl = if (target.endsWith("/")) target else "$target/"
+            NasFolder.filterFolders(dav.list(config, requestUrl), target)
+        }
+    }
+
     suspend fun saveConfig(target: NasConfig) = withContext(io) {
+        // 切换目录时让正在进行的旧扫描尽快退出，避免先扫完旧目录才轮到新目录。
+        scanToken.incrementAndGet()
         settings.setNasConfig(target)
         config = target
     }
@@ -104,6 +150,7 @@ class NasRepository(
             return@withContext Result.failure(IllegalArgumentException("还没有配置 NAS 地址"))
         }
         mutex.withLock {
+            val token = scanToken.incrementAndGet()
             config = cfg
             _status.value = NasStatus(scanning = true)
             val previous = _songs.value.associateBy { it.id }
@@ -117,16 +164,24 @@ class NasRepository(
             try {
                 while (queue.isNotEmpty() && dirs < MAX_DIRECTORIES && found.size < MAX_SONGS) {
                     currentCoroutineContext().ensureActive()
+                    if (scanToken.get() != token) {
+                        _status.value = NasStatus(scanning = false)
+                        return@withLock Result.success(found.size)
+                    }
                     val dir = queue.removeFirst()
                     if (!visited.add(dir)) continue
                     dirs += 1
                     _status.value = NasStatus(scanning = true, directories = dirs, found = found.size)
                     val entries = try {
-                        dav.list(cfg, dir)
+                        listEntries(cfg, dir)
                     } catch (e: Exception) {
                         // 单个目录无权限/被锁时跳过，不中断整次扫描。
                         if (dir == root) throw e
                         continue
+                    }
+                    if (scanToken.get() != token) {
+                        _status.value = NasStatus(scanning = false)
+                        return@withLock Result.success(found.size)
                     }
                     val byName = entries.associateBy { it.name.lowercase() }
                     entries.forEach { entry ->
@@ -156,6 +211,10 @@ class NasRepository(
                         }
                     }
                 }
+                if (scanToken.get() != token) {
+                    _status.value = NasStatus(scanning = false)
+                    return@withLock Result.success(found.size)
+                }
                 val ordered = found.values.sortedWith(
                     compareBy<Song> { it.artist }.thenBy { it.title },
                 )
@@ -181,15 +240,27 @@ class NasRepository(
     suspend fun lyricsFor(song: Song): String? {
         val url = song.lrcUrl ?: return null
         lyricsCache[song.id]?.let { return it }
-        val text = dav.getText(config, url) ?: return null
+        val current = config
+        val text = if (current.isSftp) {
+            sftp?.readText(current, url)
+        } else {
+            dav.getText(current, url)
+        } ?: return null
         lyricsCache[song.id] = text
         return text
     }
 
+    private suspend fun listEntries(target: NasConfig, dir: String): List<DavEntry> =
+        if (target.isSftp) {
+            (sftp ?: error("未初始化局域网 NAS 连接")).list(target, dir)
+        } else {
+            dav.list(target, dir)
+        }
+
     /** 只对 NAS 主机返回 Basic Auth，供播放器数据源使用。 */
     fun authHeaderFor(url: String): String? {
         val cfg = config
-        if (!cfg.configured) return null
+        if (!cfg.configured || cfg.isSftp) return null
         val target = url.toHttpUrlOrNull() ?: return null
         val base = cfg.baseUrl.toHttpUrlOrNull() ?: return null
         val sameOrigin = target.scheme == base.scheme &&
@@ -199,6 +270,7 @@ class NasRepository(
     }
 
     fun clear() {
+        scanToken.incrementAndGet()
         _songs.value = emptyList()
         _status.value = NasStatus()
         runCatching { indexFile.delete() }

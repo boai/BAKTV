@@ -15,6 +15,7 @@ work = "2.10.0"
 pinyin4j = "2.5.1"
 nanohttpd = "2.3.1"
 zxing = "3.5.3"
+jsch = "0.2.21"
 junit = "4.13.2"
 json = "20240303"
 
@@ -42,6 +43,7 @@ kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-t
 pinyin4j = { module = "com.belerweb:pinyin4j", version.ref = "pinyin4j" }
 nanohttpd = { module = "org.nanohttpd:nanohttpd", version.ref = "nanohttpd" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+jsch = { module = "com.github.mwiede:jsch", version.ref = "jsch" }
 junit = { module = "junit:junit", version.ref = "junit" }
 orgJson = { module = "org.json:json", version.ref = "json" }
 

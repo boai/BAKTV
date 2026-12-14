@@ -3,6 +3,7 @@ package com.boai.baktv.ui.screens.settings
 import com.boai.baktv.data.catalog.CatalogStatus
 import com.boai.baktv.data.local.UploadServer
 import com.boai.baktv.data.model.Song
+import com.boai.baktv.data.nas.DavEntry
 import com.boai.baktv.data.nas.NasConfig
 import com.boai.baktv.data.nas.NasConfigFactory
 import com.boai.baktv.data.nas.NasStatus
@@ -131,9 +132,9 @@ class SettingsViewModel(private val container: AppContainer) {
         container.scope.launch { container.nas.scan() }
     }
 
-    /** 保存电视端表单填写的 NAS 配置并立即扫描；返回错误信息或 null 表示已保存。 */
-    fun saveNasConfig(baseUrl: String, username: String, password: String): String? {
-        val config = NasConfigFactory.create(baseUrl, username, password).getOrElse {
+    /** 保存电视端表单填写的局域网 NAS 配置并立即扫描；返回错误信息或 null 表示已保存。 */
+    fun saveNasConfig(host: String, folderPath: String, username: String, password: String): String? {
+        val config = NasConfigFactory.createLocal(host, folderPath, username, password).getOrElse {
             return it.message ?: "NAS 配置无效"
         }
         container.scope.launch {
@@ -142,6 +143,13 @@ class SettingsViewModel(private val container: AppContainer) {
         }
         return null
     }
+
+    suspend fun listNasFolders(
+        host: String,
+        username: String,
+        password: String,
+        folderPath: String,
+    ): Result<List<DavEntry>> = container.nas.listLocalFolders(host, username, password, folderPath)
 
     fun toggleNasAutoScan() {
         container.scope.launch {

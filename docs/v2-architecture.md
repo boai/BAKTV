@@ -53,7 +53,7 @@ UI (Compose TV / WebView)
 已完成：
 
 - KTV 壳（左导航/歌单编号/右侧已点/底部播放条）+ 点歌即播语义。
-- NAS WebDAV 配置、递归扫描、文件名清洗、同名 LRC、索引缓存、播放鉴权。
+- 局域网 NAS（SSH/SFTP）地址配置、文件夹浏览选择、递归扫描、文件名清洗、同名 LRC、索引缓存、SFTP 流播。
 - 视频多音轨原伴唱切换（Media3 TrackSelectionOverride）。
 - 手机点歌网页（搜索/队列/控制/NAS/导入）+ 在线 KTV 搜索（B 站公开视频，拼音转中文，点播时解析播放流）+ 电视二维码 + UDP 发现。
 - 手机 APK 角色（自动发现 + WebView 遥控）。
@@ -74,7 +74,8 @@ UI (Compose TV / WebView)
 | 文件 | 职责 |
 | --- | --- |
 | `data/ktv/KtvController.kt` | 点歌即播语义 |
-| `data/nas/WebDavClient.kt` / `DavXml.kt` | WebDAV 列目录与解析 |
+| `data/nas/SftpNasClient.kt` / `SftpLocation.kt` | 局域网 NAS SSH/SFTP 连接、目录浏览、LRC 读取 |
+| `data/nas/WebDavClient.kt` / `DavXml.kt` | WebDAV 兼容列目录与解析 |
 | `data/nas/NasRepository.kt` | 扫描、索引、LRC、鉴权 |
 | `data/nas/KtvFileName.kt` | KTV 文件名清洗 |
 | `data/remote/RemoteServer.kt` | 手机网页与 JSON API |

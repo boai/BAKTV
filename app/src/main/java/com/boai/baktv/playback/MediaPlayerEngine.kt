@@ -10,7 +10,10 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -40,6 +43,7 @@ import java.util.concurrent.TimeUnit
 class MediaPlayerEngine(
     context: Context,
     private val headerProvider: (String, String?) -> Map<String, String> = { _, _ -> emptyMap() },
+    private val sftpSourceFactory: (() -> DataSource)? = null,
 ) : PlaybackEngine {
 
     private val appContext = context.applicationContext
@@ -74,8 +78,14 @@ class MediaPlayerEngine(
 
     private fun ensurePlayer(): ExoPlayer {
         player?.let { return it }
-        val dataSource = DefaultDataSource.Factory(appContext, OkHttpDataSource.Factory(httpClient))
-        val exo = ExoPlayer.Builder(appContext, DefaultMediaSourceFactory(dataSource)).build()
+        val baseFactory = DefaultDataSource.Factory(appContext, OkHttpDataSource.Factory(httpClient))
+        val dataSourceFactory = object : DataSource.Factory {
+            override fun createDataSource(): DataSource {
+                val base = baseFactory.createDataSource()
+                return RoutingDataSource(base, sftpSourceFactory)
+            }
+        }
+        val exo = ExoPlayer.Builder(appContext, DefaultMediaSourceFactory(dataSourceFactory)).build()
         exo.setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -250,5 +260,48 @@ class MediaPlayerEngine(
     private fun stopPolling() {
         pollJob?.cancel()
         pollJob = null
+    }
+}
+
+/** 按 URI 协议分流：http/本地走 OkHttp/默认数据源，sftp:// 走局域网 NAS 数据源。 */
+private class RoutingDataSource(
+    private val base: DataSource,
+    private val sftpSourceFactory: (() -> DataSource)?,
+) : DataSource {
+
+    private val listeners = mutableListOf<TransferListener>()
+    private var delegate: DataSource? = null
+
+    override fun addTransferListener(transferListener: TransferListener) {
+        listeners += transferListener
+        base.addTransferListener(transferListener)
+    }
+
+    override fun open(dataSpec: DataSpec): Long {
+        close()
+        val target = if (dataSpec.uri.scheme.equals("sftp", ignoreCase = true) && sftpSourceFactory != null) {
+            sftpSourceFactory.invoke().also { source ->
+                listeners.forEach { source.addTransferListener(it) }
+            }
+        } else {
+            base
+        }
+        delegate = target
+        return target.open(dataSpec)
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+        delegate?.read(buffer, offset, length) ?: -1
+
+    override fun getUri(): Uri? = delegate?.uri
+
+    override fun getResponseHeaders(): Map<String, List<String>> =
+        delegate?.responseHeaders ?: emptyMap()
+
+    override fun close() {
+        val current = delegate
+        delegate = null
+        if (current != null && current !== base) runCatching { current.close() }
+        runCatching { base.close() }
     }
 }

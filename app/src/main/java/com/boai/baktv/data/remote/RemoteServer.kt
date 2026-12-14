@@ -7,7 +7,10 @@ import com.boai.baktv.data.local.ImportRepository
 import com.boai.baktv.data.model.Song
 import com.boai.baktv.data.model.SongCode
 import com.boai.baktv.data.nas.NasConfig
+import com.boai.baktv.data.nas.NasConfigFactory
+import com.boai.baktv.data.nas.NasFolder
 import com.boai.baktv.data.nas.NasRepository
+import com.boai.baktv.data.nas.SftpLocation
 import com.boai.baktv.data.online.OnlineQuery
 import com.boai.baktv.data.online.OnlineSearchRepository
 import com.boai.baktv.data.queue.QueueStore
@@ -130,6 +133,7 @@ class RemoteServer(
                 "api/queue/action" -> { requirePost(session); queueEdit(session) }
                 "api/player" -> { requirePost(session); playerAction(session) }
                 "api/nas" -> { requirePost(session); updateNas(session) }
+                "api/nas/folders" -> { requirePost(session); nasFolders(session) }
                 "api/nas/scan" -> { requirePost(session); scanNas() }
                 "api/import" -> { requirePost(session); importUrl(session) }
                 "api/catalog/refresh" -> { requirePost(session); refreshCatalog() }
@@ -318,20 +322,78 @@ class RemoteServer(
 
         private fun updateNas(session: IHTTPSession): Response {
             val body = bodyJson(session)
-            val config = NasConfig(
-                baseUrl = body.optString("baseUrl").trim().trimEnd('/'),
-                username = body.optString("username"),
-                password = body.optString("password"),
-                autoScan = body.optBoolean("autoScan", true),
-            )
-            if (!config.configured) {
-                return json(Response.Status.BAD_REQUEST, JSONObject().put("ok", false).put("error", "NAS 地址需以 http:// 或 https:// 开头"))
+            val address = body.optString("address").trim().ifBlank { body.optString("host").trim() }
+            val folder = body.optString("folder").trim()
+            val username = body.optString("username")
+            val password = body.optString("password")
+            val autoScan = body.optBoolean("autoScan", true)
+            val config = if (address.isNotEmpty() || folder.isNotEmpty()) {
+                NasConfigFactory.createLocal(address, folder, username, password, autoScan).getOrElse { error ->
+                    return json(
+                        Response.Status.BAD_REQUEST,
+                        JSONObject().put("ok", false).put("error", error.message ?: "NAS 配置无效"),
+                    )
+                }
+            } else {
+                val legacy = NasConfig(
+                    baseUrl = body.optString("baseUrl").trim().trimEnd('/'),
+                    username = username,
+                    password = password,
+                    autoScan = autoScan,
+                )
+                if (!legacy.configured) {
+                    return json(
+                        Response.Status.BAD_REQUEST,
+                        JSONObject().put("ok", false).put("error", "请输入 NAS 局域网地址和文件夹"),
+                    )
+                }
+                legacy
             }
             scope.launch {
                 nas.saveConfig(config)
                 nas.scan(config)
             }
             return json(Response.Status.OK, JSONObject().put("ok", true).put("message", "已保存，正在后台扫描"))
+        }
+
+        private fun nasFolders(session: IHTTPSession): Response {
+            val body = bodyJson(session)
+            val address = body.optString("address").trim().ifBlank { body.optString("host").trim() }
+            val username = body.optString("username")
+            val password = body.optString("password")
+            val folder = body.optString("folder").trim().ifBlank { body.optString("url").trim() }.ifBlank { "/" }
+            val result = runBlocking {
+                withTimeoutOrNull(12_000L) { nas.listLocalFolders(address, username, password, folder) }
+                    ?: Result.failure(java.util.concurrent.TimeoutException("读取超时"))
+            }
+            return result.fold(
+                onSuccess = { entries ->
+                    val config = NasConfigFactory.createLocal(address, folder, username, password).getOrNull()
+                    val currentPath = config?.sftpPath ?: SftpLocation.normalizePath(folder)
+                    val host = config?.sftpHost ?: address
+                    val folders = JSONArray()
+                    entries.forEach { entry ->
+                        val path = SftpLocation.parse(entry.url)?.second
+                            ?: SftpLocation.join(currentPath, entry.name)
+                        folders.put(JSONObject().put("name", entry.name).put("path", path))
+                    }
+                    json(
+                        Response.Status.OK,
+                        JSONObject()
+                            .put("ok", true)
+                            .put("host", host)
+                            .put("current", currentPath)
+                            .put("parent", SftpLocation.parentPath(currentPath) ?: JSONObject.NULL)
+                            .put("folders", folders),
+                    )
+                },
+                onFailure = { error ->
+                    json(
+                        Response.Status.OK,
+                        JSONObject().put("ok", false).put("error", "读取文件夹失败：${error.message ?: "网络错误"}"),
+                    )
+                },
+            )
         }
 
         private fun scanNas(): Response {

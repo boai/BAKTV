@@ -92,4 +92,39 @@ class NasRepositoryTest {
         val sunny = repo.songs.value.first { it.title == "晴天" }
         assertTrue(sunny.lrcUrl!!.endsWith(".lrc"))
     }
+
+    @Test
+    fun `listFolders 能列出子目录并过滤文件与自身`() = runTest {
+        val subEncoded = URLEncoder.encode("子目录", "UTF-8")
+        val rootResponse = multistatus(
+            entry("/music/", "music", true),
+            entry("/music/MV/", "MV", true),
+            entry("/music/$subEncoded/", "子目录", true),
+            entry("/music/song.mp4", "song.mp4", false, 100),
+            entry("/music/.hidden/", ".hidden", true),
+        )
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = rootResponse
+        }
+        val repo = NasRepository(
+            settings = FakeNasSettings(),
+            dav = WebDavClient(OkHttpClient()),
+            json = Json { ignoreUnknownKeys = true },
+            indexFile = File.createTempFile("nas-index", ".json").apply { delete() },
+            io = Dispatchers.Unconfined,
+        )
+
+        val folders = repo.listFolders(
+            baseUrl = server.url("/music/").toString(),
+            username = "u",
+            password = "p",
+            folderUrl = server.url("/music/").toString(),
+        ).getOrThrow()
+
+        assertEquals(listOf("MV", "子目录"), folders.map { it.name })
+        assertTrue(folders.all { it.isDirectory })
+        val request = server.takeRequest()
+        assertTrue(request.path!!.startsWith("/music/"))
+        assertEquals("Basic " + java.util.Base64.getEncoder().encodeToString("u:p".toByteArray()), request.getHeader("Authorization"))
+    }
 }
