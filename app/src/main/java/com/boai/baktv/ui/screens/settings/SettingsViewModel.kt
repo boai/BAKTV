@@ -3,6 +3,9 @@ package com.boai.baktv.ui.screens.settings
 import com.boai.baktv.data.catalog.CatalogStatus
 import com.boai.baktv.data.local.UploadServer
 import com.boai.baktv.data.model.Song
+import com.boai.baktv.data.nas.NasConfig
+import com.boai.baktv.data.nas.NasStatus
+import com.boai.baktv.data.remote.RemoteServiceState
 import com.boai.baktv.di.AppContainer
 import com.boai.baktv.util.NetworkUtils
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +31,9 @@ data class SettingsUiState(
     val defaultMelody: Boolean = true,
     val upload: UploadUiState = UploadUiState(),
     val catalogUrlOverride: String? = null,
+    val nasStatus: NasStatus = NasStatus(),
+    val nasConfig: NasConfig = NasConfig(),
+    val remote: RemoteServiceState = RemoteServiceState(),
 ) {
     val localCount: Int get() = localSongs.size
 }
@@ -55,8 +61,16 @@ class SettingsViewModel(private val container: AppContainer) {
             )
         },
         container.settings.catalogUrlOverride,
-    ) { base, overrideUrl ->
-        base.copy(catalogUrlOverride = overrideUrl)
+        container.nas.status,
+        container.settings.nasConfig,
+        container.remote.state,
+    ) { base, overrideUrl, nasStatus, nasConfig, remote ->
+        base.copy(
+            catalogUrlOverride = overrideUrl,
+            nasStatus = nasStatus,
+            nasConfig = nasConfig,
+            remote = remote,
+        )
     }.stateIn(
         scope = container.scope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -111,6 +125,28 @@ class SettingsViewModel(private val container: AppContainer) {
         server = null
         upload.value = UploadUiState()
     }
+
+    fun scanNas() {
+        container.scope.launch { container.nas.scan() }
+    }
+
+    fun toggleNasAutoScan() {
+        container.scope.launch {
+            val current = container.settings.nasConfig.first()
+            container.settings.setNasConfig(current.copy(autoScan = !current.autoScan))
+        }
+    }
+
+    fun clearNas() {
+        container.scope.launch {
+            container.nas.clear()
+            container.settings.setNasConfig(NasConfig())
+        }
+    }
+
+    fun startRemote() = container.remote.start()
+
+    fun stopRemote() = container.remote.stop()
 
     fun clearLocal() {
         container.scope.launch { container.localLibrary.clear() }

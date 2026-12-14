@@ -39,6 +39,7 @@ interface SongLookup {
 class CatalogRepository(
     private val builtin: List<Song>,
     private val localSongs: StateFlow<List<Song>>,
+    private val nasSongs: StateFlow<List<Song>> = MutableStateFlow(emptyList()),
     private val remote: CatalogRemote,
     private val cache: CatalogCache,
     private val settings: CatalogSettings,
@@ -75,10 +76,13 @@ class CatalogRepository(
         scope.launch {
             localSongs.collect { recompute() }
         }
+        scope.launch {
+            nasSongs.collect { recompute() }
+        }
     }
 
     private fun recompute() {
-        val merged = CatalogMerger.merge(listOf(localSongs.value, builtin, online.songs))
+        val merged = CatalogMerger.merge(listOf(localSongs.value, nasSongs.value, builtin, online.songs))
         _songs.value = merged
         _status.update {
             it.copy(

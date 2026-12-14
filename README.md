@@ -1,177 +1,204 @@
-# BAKTV 电视端 KTV 点歌
+# BAKTV 家庭 KTV 点歌系统
 
-BAKTV 是一个运行在 Android TV 上的原生 KTV 点歌应用：用遥控器浏览/搜索歌曲、点歌、全屏跟唱、显示同步歌词，并支持局域网上传自己的歌曲与自动更新开放版权曲库。界面按 1080p 电视设计，深色霓虹风格，全程可用方向键 + 确认 + 返回操作。
+电视当舞台，手机当点歌台，NAS 当曲库。一个 APK 同时支持 **Android TV / 电视盒子** 和 **安卓手机**；不装手机 App 也能用浏览器扫码点歌。
 
-![首页](docs/screenshots/home.png)
+> v2 重做了点歌链路和界面：**整行确认即点歌**，空闲时自动开唱；左侧 KTV 导航、右侧常驻已点、底部播放条；新增 NAS WebDAV 曲库、手机点歌网页/遥控、视频多音轨原伴唱切换、链接导入。
 
-| 搜索 | 已点 | 演唱 | 设置 |
-| --- | --- | --- | --- |
-| ![搜索](docs/screenshots/search.png) | ![已点](docs/screenshots/queue.png) | ![演唱](docs/screenshots/sing.png) | ![设置](docs/screenshots/settings.png) |
 
-> 截图来自 debug 构建，使用本地曲库镜像验证；不包含电视内网地址或任何密钥。
+## 为什么上一版“不伦不类”
+
+上一版把首页做成了流媒体风格的大卡片，而真正的 KTV 核心链路没有打通：
+
+| 问题 | 上一版 | v2 |
+| --- | --- | --- |
+| 点歌 | 点歌卡先弹浮层，加入队列后还要去「已点」按「开始欢唱」 | 整行按确认直接入队；播放器空闲时立刻从队首开唱 |
+| 曲库 | 只有 18 首内置合成曲 + 6 条开放目录 + 手机上传 | 新增 NAS WebDAV 递归扫描，识别你的 KTV MV / 音频 / 同名 LRC |
+| 界面 | Hero 大卡 + 分类网格，像视频 App | KTV 控制台：左侧点歌/歌手/搜索/已点/收藏/设置，中间歌单带点歌编号，右侧常驻已点，底部播放条 |
+| 手机 | 只能上传文件，不能当点歌台 | 电视内置 HTTP 服务 + 二维码；手机浏览器直接点歌/切歌/切原伴唱/配 NAS；同一 APK 装到手机后自动发现电视 |
+| 原伴唱 | 只有内置合成曲能切 | 视频多音轨（原唱/伴唱）播放中实时切换，进度不丢 |
+| 在线 | 只能看固定开放目录 | 保留开放目录更新，新增「链接导入」把直链音频/MV 下载到本机曲库 |
+
+## 系统结构
+
+```
+┌──────────────────────── Android TV / 盒子 ────────────────────────┐
+│  KTV 点歌台（Compose for TV）                                      │
+│   ├── 曲库：NAS(WebDAV) + 本机 + 在线开放目录 + 内置演示曲          │
+│   ├── 已点队列 / 已点持久化 / 顶歌 / 删除 / 自动下一首               │
+│   ├── Media3：本地/HTTP/NAS 流播 + 视频多音轨切换 + 歌词             │
+│   └── RemoteServer (NanoHTTPD :8787) ── 手机点歌网页 + JSON API      │
+│         └── UDP :8799 广播，手机 APK 自动发现电视                    │
+└───────────────┬───────────────────────────────┬────────────────────┘
+                │ 局域网 HTTP（带随机 token）      │ WebDAV
+       ┌────────▼─────────┐            ┌────────▼─────────┐
+       │ 手机浏览器 / APK   │            │ NAS（群晖/QNAP…） │
+       │ 搜索、点歌、切歌    │            │ KTV MV / 音频/LRC │
+       └──────────────────┘            └──────────────────┘
+```
+
+不需要在 NAS 上装服务端，也不需要公网。电视 APK 自己扫描 NAS、自己播放、自己提供手机点歌页。
 
 ## 功能
 
-- **点歌**：歌卡 → 点歌浮层 → 已点队列；支持置顶、上移、下移、删除、清空、自动唱下一首。
-- **搜歌**：歌名、歌手、拼音全拼/首字母（例如 `xxx` → 小星星）、标签；电视遥控器自绘键盘，也支持外接键盘直接输入。
-- **K 歌**：全屏演唱页、同步 LRC 歌词扫光、播放进度、暂停/重唱/下一首/退出、屏幕常亮。
-- **原唱/伴唱**：内置曲目可实时切换引导旋律，不需要重新渲染或重启。
-- **内置曲库**：18 首公有领域/传统作品，应用内实时合成伴奏与引导旋律，**完全离线可唱**。
-- **在线曲库**：开放许可（PD / CC0 / CC BY / CC BY-SA）的社区卡拉 OK 视频，应用内展示来源与许可；GitHub Action 每日检查更新。
-- **本地导入**：设置页开启局域网上传服务，手机/电脑扫码上传音频/MV + LRC；自动解析歌名/歌手、自动匹配 LRCLIB 同步歌词、可删除/清空。
-- **自动更新**：应用启动/每日检查在线目录，多镜像回退 + 本地缓存；失败时保留内置/缓存并给出提示。
+- **点歌**：歌单整行确认即点歌；空闲自动开唱；已点队列持久化，支持置顶/上移/下移/删除/清空/点播。
+- **找歌**：歌名、歌手、拼音全拼、拼音首字母、5 位点歌编号；遥控器自绘键盘 + 外接键盘。
+- **KTV 壳**：左侧导航、右侧常驻已点、底部播放条；演唱页全屏歌词/视频，返回后继续播放。
+- **NAS 曲库**：WebDAV 递归扫描，自动解析「歌手 - 歌名」，配对同名 `.lrc`，索引缓存到本机；媒体直接流播，不复制占空间。
+- **原伴唱**：内置曲目切引导旋律；MKV/MP4 多音轨视频在播放中切原唱/伴唱。
+- **手机点歌**：电视显示二维码；手机浏览器扫码即用；装同一个 APK 的手机端会用 UDP 自动发现电视。
+- **在线/导入**：开放许可曲库更新；手机点歌页「链接导入」支持 mp3/m4a/flac/wav/mp4/mkv/webm 直链下载进本机曲库。
+- **歌词**：优先同名 LRC，其次 LRCLIB 在线匹配（内置与视频不请求）。
+- **本地导入**：保留原有局域网上传页，手机/电脑上传音视频 + LRC。
 
-## 快速开始
+## 安装
 
-### 环境
+### 构建
 
-- JDK 17
-- Android SDK（compileSdk 35、build-tools）
-- 电视已开启开发者调试并可通过 adb 连接（本项目验证设备为 Sony BRAVIA 4K，Android 12 / API 31 / armeabi-v7a）
-
-### 构建与安装
+环境：JDK 17+、Android SDK（compileSdk 35）。
 
 ```bash
 ./gradlew testDebugUnitTest assembleDebug
-# 安装到当前唯一 adb 设备：
-./scripts/install-tv.sh
+# 产物：app/build/outputs/apk/debug/app-debug.apk
 ```
 
-手动安装：
+### 电视
 
 ```bash
-DEV=$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}')
-adb -s "$DEV" install -r app/build/outputs/apk/debug/app-debug.apk
-adb -s "$DEV" shell am start -n com.boai.baktv/.MainActivity
+adb connect <电视IP>:5555
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n com.boai.baktv/.MainActivity
 ```
 
-APK 不提交仓库；GitHub Actions 会把 debug APK 作为构建产物上传。
+也可以把 APK 拷到 U 盘安装。电视首次启动会自动开启「手机点歌服务」，右上角显示「📱 手机点歌」。
 
-### 电视操作
+### 手机
 
-- 方向键移动焦点，确认键执行，返回键回首页。
-- 首页「搜索」进入搜索页；「已点」进入队列；「设置」管理与上传。
-- 搜索页输入拼音首字母/全拼/歌名/歌手，按「确定」把焦点移到结果；选中结果打开点歌浮层。
-- 演唱页：`暂停/继续`、`重唱`、`切到伴唱/原唱`、`下一首`、`退出`。
-- 播完一首后若有下一首，显示 8 秒倒计时并自动播放，可取消。
+两种方式任选：
 
-## 曲库说明
+1. **不装 App**：手机连同一 Wi-Fi，扫电视右上角「手机点歌」里的二维码，浏览器直接使用。
+2. **装 APK**：把同一 APK 安装到手机，打开后点「重新搜索」，会自动发现同一 Wi-Fi 下的电视；也可以手动输入电视 IP + 6 位配对码。
 
-### 内置曲库（离线）
+> 手机端是点歌/遥控器，不承担播放；音视频始终从电视输出，避免手机和电视抢声音。
 
-| 曲目 | 说明 |
+## 首次配置 NAS（关键）
+
+电视遥控器不适合输地址，所以 NAS 配置放在手机点歌页：
+
+1. 电视打开 BAKTV，右上角「手机点歌」→ 手机扫码。
+2. 手机页面底部切到「曲库/NAS」。
+3. 填 WebDAV 地址、用户名、密码 → 「保存并扫描」。
+4. 扫描完成后，手机「点歌」页和电视左侧「点歌台」会同时出现 NAS 曲库；按歌名/歌手/编号点歌即可。
+
+### 群晖 Synology
+
+1. 套件中心安装/启用 **WebDAV Server**。
+2. 控制面板 → 文件服务 → WebDAV，启用 HTTP（默认 5005）或 HTTPS（5006）。
+3. 地址示例：`http://192.168.1.10:5005/music`（指向存放 KTV 文件的共享目录）。
+4. 账号需要有该目录的读取权限；建议单独建只读账号。
+
+### QNAP / Nextcloud / 其他
+
+- QNAP：启用 WebDAV，地址通常 `http://NAS_IP:8080/<共享名>`。
+- Nextcloud：`https://host/remote.php/dav/files/<用户>/<目录>`。
+- 自签 HTTPS 证书可能被 Android 拒绝；家庭内网优先用 HTTP，或给 NAS 配受信任证书。
+
+### 文件命名建议
+
+```
+周杰伦 - 晴天.mkv
+周杰伦 - 晴天.lrc
+陈奕迅 - 富士山下 (国语).mp4
+邓丽君 - 月亮代表我的心.mp3
+```
+
+- 推荐「歌手 - 歌名」；扫描会去掉 `【KTV】`、`(伴奏)`、`1080P`、`国语` 等尾巴。
+- 同名 `.lrc` 会自动配对；没有 LRC 时播放中会尝试 LRCLIB。
+- KTV MV 建议使用 **AAC/MP3 音轨**；部分电视解不了 AC3/DTS，需要先在 NAS 上转码。
+
+## 电视遥控器操作
+
+| 操作 | 说明 |
 | --- | --- |
-| 小星星、两只老虎、生日快乐 | 传统儿歌，旋律/歌词公有领域 |
-| 送别 | 旋律公有领域；词作者李叔同（1942 年逝世，已进入公有领域） |
-| 茉莉花 | 江苏民歌，传统 |
-| 无锡景、紫竹调 | 江南传统小调，旋律/歌词佚名 |
-| 凤阳花鼓 | 安徽民歌，传统 |
-| 放马山歌 | 云南民歌，传统 |
-| 孟姜女 | 江苏民歌（春调），传统 |
-| 小白菜 | 河北民歌，传统 |
-| 兰花花 | 陕北民歌，传统 |
-| 杨柳青 | 扬州民歌，传统 |
-| 绣荷包 | 山西民歌，传统 |
-| 小放牛 | 河北民歌，传统 |
-| Jingle Bells | 词曲公有领域 |
-| 欢乐颂、绿袖子 | 纯音乐，古典/传统旋律 |
+| 方向键 | 移动焦点；歌单整行可聚焦 |
+| 确认 | 点歌；空闲时立即开唱，演唱中只排队 |
+| 返回 | 回上一级；演唱页返回后继续播放 |
+| 右侧已点 | 顶歌/删除/点播；「管理已点 / 开始欢唱」进队列页 |
+| 底部播放条 | 暂停/继续、切换原伴唱、下一首、停止、进入演唱 |
+| 演唱页 | 重唱、暂停、原伴唱、下一首、已点面板、返回 |
 
-编曲为演示级简单配器（和弦垫 + 贝斯 + 鼓 + 引导旋律），旋律音色与歌词时间在 `BuiltinCharts.kt` / `BuiltinSongs.kt` 中维护。应用不打包任何音频文件，渲染在设备上完成。现代流行歌有版权，内置曲库不收；请用设置页的本地导入添加自己的歌曲。
+## 手机点歌页
 
-### 在线曲库（开放许可）
+- **点歌**：搜索框支持歌名/歌手/拼音首字母/5 位编号；结果点「点歌」入队。
+- **已点**：顶、上移、下移、删除、清空。
+- **曲库/NAS**：配置 WebDAV、查看扫描进度、重新扫描、检查开放曲库、链接导入。
+- 底部控制：暂停/继续、重唱、切换音轨、下一首。
 
-- 目录：`catalog/catalog.json`；来源：`catalog/sources.json`（人工核验条目）。
-- 当前种子为 6 条社区上传、许可为 CC0/公有领域标记的卡拉 OK 视频（来源：Internet Archive，见 `catalog/ATTRIBUTIONS.md`）。
-- 自动更新脚本只接受 PD / CC0 / CC BY / CC BY-SA，拒绝 NC/ND、商业 DVD/VCD/激光碟与可疑内容；应用内展示许可与来源。脚本会按 `catalog/sources.json` 的 `queries` 自动发现同一社区上传者的新条目（仍经过许可/屏蔽词/媒体格式过滤），也可手动添加 `items`。
-- **在线内容有限**：当红流行歌没有开放许可，无法合法内置或自动抓取；请用本地导入添加你拥有的歌曲。
-- 播放 Archive.org 媒体需要电视能访问该站点；如直连不通，请开启 Clash/代理（作者自用 `tv-clash` 技能）。
-- 在线目录通过 GitHub raw 拉取，**仓库必须公开**；否则会回退到 APK 内置目录并提示 404。
+## 在线与版权
 
-### 本地曲库（局域网上传）
-
-1. 电视进入「设置 → 本地曲库」，按「开启上传服务」。
-2. 手机/电脑与电视连同一 Wi-Fi，扫描电视上的二维码或输入显示的 URL。
-3. 选择音频/MV（可多选，逐个上传；单选时可选 LRC），填写歌名/歌手后上传。多选时歌名/歌手/LRC 按文件名与自动匹配处理。
-4. 电视本地曲库与首页「我的上传」自动刷新；离开设置页时上传服务自动停止。
-5. 没有 LRC 时会尝试用 LRCLIB 按歌名/歌手匹配同步歌词；失败则显示「暂无歌词」。
-
-支持格式：mp3、m4a、aac、ogg、opus、wav、flac、mp4、mkv、webm、mov；单文件 ≤ 500MB，本地总占用 ≤ 4GB。LRC 支持 UTF-8/GBK。上传内容版权由用户自行负责。
-
-## 自动更新
-
-- `.github/workflows/update-catalog.yml`：每日 03:17 UTC + 手动触发；运行脚本、测试、校验，变更时提交 `catalog/catalog.json` 与 `catalog/ATTRIBUTIONS.md`。脚本会刷新人工种子，并自动发现 `sources.queries` 范围内的新条目（每次最多 `maxNewPerRun` 条）。
-- 应用侧：启动时距上次检查超过 6 小时则后台拉取；WorkManager 每日检查；设置页可手动「检查更新」。拉取顺序为 `main` → `develop`，失败保留缓存/内置目录。
-- **启用每日自动运行**：
-  1. 在 GitHub 把仓库 `boai/BAKTV` 设为 Public（应用匿名拉取 raw 目录的前提）。
-  2. 把 `develop` 合并到 `main`（GitHub 只调度默认分支上的 workflow）。
-  3. `main` 上的 Action 会自动提交每日目录更新。
-- 手动更新目录：
-
-```bash
-node --test scripts/catalog-lib.test.mjs
-node scripts/update-catalog.mjs
-node scripts/verify-catalog.mjs
-```
-
-- 调试本地目录镜像（不修改生产 URL）：
-
-```bash
-adb reverse tcp:8080 tcp:8080
-python3 -m http.server 8080 --directory catalog
-adb shell am start -n com.boai.baktv/.MainActivity \
-  --es catalog_url "http://127.0.0.1:8080/catalog.json"
-```
-
-## 许可与来源
-
-- 应用代码：MIT（见 `LICENSE`）。
-- 内置曲目：仅使用公有领域/传统旋律与歌词；纯音乐不提供歌词。
-- 在线曲库：只收 PD / CC0 / CC BY / CC BY-SA；每条带 `license`、`sourceUrl` 与归属，汇总在 `catalog/ATTRIBUTIONS.md`。应用只保存媒体直链，不转载媒体文件。
-- 本地导入：用户自行确保拥有相应版权/授权。
-- 歌词：内置/本地优先使用自带 LRC；在线曲目按需从 LRCLIB 拉取，不批量转载到仓库。
-
-## 已知限制
-
-- 当前 Sony 电视没有麦克风硬件：本期是**跟唱/伴唱 + 同步歌词**，不做应用内评分/录音。外接麦请接你自己的音响系统；手机当麦克风/评分属于后续扩展。
-- 在线曲库为开放版权内容，数量有限，且 Archive 流媒体需要代理。
-- 电视直连 GitHub raw 需要仓库公开；否则目录更新显示 404（内置/本地曲库不受影响）。
-- 上传服务需在设置页保持开启，离开页面自动停止；电视与手机必须同一局域网。
-- 未上架应用商店；通过 adb 安装 debug APK。
+- **开放曲库**：只收 PD / CC0 / CC BY / CC BY-SA，条目带来源与许可，由 `.github/workflows/update-catalog.yml` 每日更新。
+- **链接导入**：只接受可直链下载的媒体文件；请只导入你拥有版权/授权的内容。
+- 本项目**不内置**商业音乐平台的搜索/抓取/破解。需要从视频平台下载时，请自行用 `yt-dlp` 等工具取得你有权使用的文件，再放到 NAS 或用直链导入。
+- 内置 18 首公有领域/传统旋律仅作离线演示，默认「全部」列表会避开它们；可在「内置」筛选里查看。
 
 ## 开发
 
-- Kotlin 2.0.21、AGP 8.7.3、Gradle 8.9、Compose BOM 2024.12.01、`androidx.tv:tv-material`、Media3、OkHttp、kotlinx.serialization、DataStore、WorkManager、pinyin4j、NanoHTTPD、ZXing。
-- 单测：
-
 ```bash
+# 单测
 ./gradlew testDebugUnitTest
-node --test scripts/catalog-lib.test.mjs
-```
 
-- 设计与实现计划：
-  - `docs/superpowers/specs/2026-11-27-baktv-android-tv-karaoke-design.md`
-  - `docs/superpowers/plans/2026-11-28-baktv-android-tv-karaoke.md`
+# 只编译
+./gradlew :app:compileDebugKotlin
+```
 
 ### 目录
 
 ```
 app/src/main/java/com/boai/baktv/
-  data/       模型、目录拉取/缓存、内置编曲、本地曲库、上传服务、歌词
-  playback/   Media3/合成器播放引擎与播放控制器
-  ui/         TV 组件、导航、首页/搜索/已点/演唱/设置
-  work/       每日曲库更新 Worker
-  di/         手动依赖容器
-catalog/      在线目录、来源配置、许可归属
-scripts/      目录更新/校验与资源生成
-.github/      构建与曲库更新 workflow
+  data/
+    nas/        WebDAV 客户端、XML 解析、扫描索引、LRC
+    remote/     手机点歌 HTTP 服务、UDP 发现、服务控制
+    ktv/        点歌语义（入队 + 空闲自动开唱）
+    local/      本机曲库、上传服务、链接导入
+    queue/      已点队列持久化
+    catalog/    开放曲库 + 内置 + NAS 合并
+    lyrics/     LRC / LRCLIB
+  playback/    Media3 引擎（NAS 鉴权、多音轨）与播放协调器
+  ui/          KTV 壳、歌单、搜索、已点、设置、演唱页、手机端
+  work/        曲库每日更新
+app/src/main/assets/remote/   手机点歌网页（index.html + app.js）
+catalog/      开放曲库与来源声明
+scripts/      开放曲库更新/校验
 ```
 
-## 隐私
+### 关键实现
 
-- 无账号、无统计、无广告。
-- 应用会访问 GitHub raw（在线目录）、LRCLIB（在线歌词）与你指定的流媒体地址；请求只包含曲名/歌手等必要参数。
-- 局域网上传服务只在设置页开启时监听，带随机 token，离开页面即停止；不上传到外部服务器。
+- **点歌语义**：`KtvController.enqueue` 先入队；若播放器空闲/已结束则 `startQueue()` 从队首开播。
+- **NAS 鉴权**：播放器 OkHttp 数据源按目标主机+端口匹配，只在访问 NAS 时加 Basic Auth；不会把密码发给在线曲库。
+- **多音轨**：Media3 `Tracks.Group` + `TrackSelectionOverride` 在播放中切换，保留进度。
+- **手机网页**：NanoHTTPD 提供 `/r/<token>/` 页面和 `/r/<token>/api/*` JSON；token 每次启动随机生成。
+- **发现**：电视 UDP 8799 应答 `BAKTV_DISCOVER`；手机 APK 广播发现后加载网页。
+
+## 与 GitHub 开源 KTV 项目的关系
+
+本项目没有复制它们的代码/素材；只借鉴了家庭 KTV 已被验证的交互与分层：
+
+- [PiKaraoke](https://github.com/vicwomg/pikaraoke)：电视播放 + 手机网页点歌 + 队列。
+- [KaraokeEternal](https://github.com/bhj/KaraokeEternal)：手机遥控/共享队列。
+- [麦动 KTV](https://github.com/ktv668899/maidong-ktv)：遥控器 + 扫码、原伴唱、边下边唱的产品形态。
+- [HomeKTV](https://github.com/ShaoLongFei/home-ktv-system)：NAS 曲库索引、Android TV 播放端、手机控制器。
+- [骏耀 K歌](https://github.com/ma303973022/junyao-ktv)：电视/手机/管理三端与 WebDAV/NAS 曲库。
+- [KTVyrps](https://github.com/yrps111/KTVyrps)：TV Compose + 手机 H5 + 在线音源。
+- [Trinkle KTV](https://github.com/Trinkle23897/karaoke)：歌词/点歌台/多端体验。
+
+## 已知限制 / 下一阶段
+
+- NAS 目前支持 **WebDAV + Basic Auth**；SMB/NFS 直连、Digest/OAuth、Jellyfin/Emby 接口尚未接入。
+- 不做麦克风接入、评分、录音；家庭 KTV 的麦克风建议接功放/混音器。
+- 不做商业平台在线搜索/下载；只做开放曲库 + 直链导入。
+- 大库（数万首）首次扫描取决于 NAS 与网络；索引缓存后启动很快。
+- 部分老电视对 MKV/AC3/DTS 支持差，需要在 NAS 侧转成 H.264 + AAC。
+- 手机 APK 的遥控页是 WebView 壳；后续可做原生 Compose 遥控。
 
 ## License
 
-MIT © 博爱
+MIT © 博爱。第三方曲库/歌词/媒体版权归各自权利人；使用本项目时请确保你有权播放/导入相应内容。

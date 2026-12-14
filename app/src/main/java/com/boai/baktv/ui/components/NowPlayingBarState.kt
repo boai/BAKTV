@@ -48,8 +48,8 @@ fun nowPlayingBarUi(
         statusLabel = statusLabel(player.status),
         progress = progress,
         isPlaying = player.status == PlaybackStatus.PLAYING,
-        canToggleMelody = song.kind == MediaKind.SYNTH,
-        melodyEnabled = player.melodyEnabled,
+        canToggleMelody = song.kind == MediaKind.SYNTH || player.audioTracks.size > 1,
+        melodyEnabled = if (song.kind == MediaKind.SYNTH) player.melodyEnabled else player.audioTrackIndex == 0,
         queueCount = queueCount,
         ended = player.status == PlaybackStatus.ENDED,
     )

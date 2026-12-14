@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.boai.baktv.data.nas.NasConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -25,6 +26,12 @@ interface PlayerSettings {
     suspend fun setContinue(songId: String?, positionMs: Long)
 }
 
+/** NAS 曲库配置。 */
+interface NasSettings {
+    val nasConfig: Flow<NasConfig>
+    suspend fun setNasConfig(config: NasConfig)
+}
+
 /** 全局 DataStore 实例。 */
 val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "baktv_settings")
 
@@ -33,7 +40,7 @@ val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(na
  */
 class SettingsRepository(
     private val dataStore: DataStore<Preferences>,
-) : CatalogSettings, PlayerSettings {
+) : CatalogSettings, PlayerSettings, NasSettings {
 
     private object Keys {
         val AUTO_CHECK = booleanPreferencesKey("auto_check")
@@ -42,12 +49,25 @@ class SettingsRepository(
         val URL_OVERRIDE = stringPreferencesKey("catalog_url_override")
         val CONTINUE_SONG = stringPreferencesKey("continue_song_id")
         val CONTINUE_POS = longPreferencesKey("continue_position_ms")
+        val NAS_URL = stringPreferencesKey("nas_url")
+        val NAS_USER = stringPreferencesKey("nas_user")
+        val NAS_PASS = stringPreferencesKey("nas_pass")
+        val NAS_AUTO_SCAN = booleanPreferencesKey("nas_auto_scan")
     }
 
     override val autoCheck: Flow<Boolean> = dataStore.data.map { it[Keys.AUTO_CHECK] ?: true }
     override val defaultMelody: Flow<Boolean> = dataStore.data.map { it[Keys.DEFAULT_MELODY] ?: true }
     override val lastCatalogCheckAt: Flow<Long> = dataStore.data.map { it[Keys.LAST_CHECK] ?: 0L }
     override val catalogUrlOverride: Flow<String?> = dataStore.data.map { it[Keys.URL_OVERRIDE] }
+    override val nasConfig: Flow<NasConfig> = dataStore.data.map { prefs ->
+        NasConfig(
+            baseUrl = prefs[Keys.NAS_URL].orEmpty().trim().trimEnd('/'),
+            username = prefs[Keys.NAS_USER].orEmpty(),
+            password = prefs[Keys.NAS_PASS].orEmpty(),
+            autoScan = prefs[Keys.NAS_AUTO_SCAN] ?: true,
+        )
+    }
+
     val continueSongId: Flow<String?> = dataStore.data.map { it[Keys.CONTINUE_SONG] }
     val continuePositionMs: Flow<Long> = dataStore.data.map { it[Keys.CONTINUE_POS] ?: 0L }
 
@@ -78,6 +98,15 @@ class SettingsRepository(
     suspend fun setCatalogUrlOverride(v: String?) {
         dataStore.edit { prefs ->
             if (v.isNullOrBlank()) prefs.remove(Keys.URL_OVERRIDE) else prefs[Keys.URL_OVERRIDE] = v
+        }
+    }
+
+    override suspend fun setNasConfig(config: NasConfig) {
+        dataStore.edit { prefs ->
+            prefs[Keys.NAS_URL] = config.baseUrl.trim().trimEnd('/')
+            prefs[Keys.NAS_USER] = config.username
+            prefs[Keys.NAS_PASS] = config.password
+            prefs[Keys.NAS_AUTO_SCAN] = config.autoScan
         }
     }
 }

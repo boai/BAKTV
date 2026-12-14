@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /** 首页聚合状态：分类计数、最新加入、歌手、收藏、继续欢唱与目录状态。 */
 data class HomeUiState(
@@ -61,6 +62,10 @@ class HomeViewModel(private val container: AppContainer) {
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = HomeUiState(),
     )
+
+    fun toggleFavorite(songId: String) {
+        container.scope.launch { container.favorites.toggle(songId) }
+    }
 }
 
 /** 「最新加入」：在线曲目 + 带 addedAt 的内置曲目，按日期倒序取前 limit 首。 */

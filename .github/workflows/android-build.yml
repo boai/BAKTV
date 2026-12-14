@@ -28,6 +28,9 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
+      - name: Check phone web UI JavaScript
+        run: node --check app/src/main/assets/remote/app.js
+
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --no-daemon
 

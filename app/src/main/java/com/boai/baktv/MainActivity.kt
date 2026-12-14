@@ -1,11 +1,13 @@
 package com.boai.baktv
 
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import com.boai.baktv.ui.navigation.AppNav
 import com.boai.baktv.ui.navigation.Screen
+import com.boai.baktv.ui.phone.PhoneRemoteApp
 import com.boai.baktv.ui.theme.BaktvTheme
 import kotlinx.coroutines.launch
 
@@ -15,15 +17,28 @@ import kotlinx.coroutines.launch
  */
 class MainActivity : ComponentActivity() {
 
+    private val container by lazy { (application as BaktvApp).container }
+
+    private val isPhone: Boolean by lazy {
+        val pm = packageManager
+        val tv = pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+            pm.hasSystemFeature(PackageManager.FEATURE_TELEVISION)
+        !tv && resources.configuration.smallestScreenWidthDp < 600
+    }
+
     override fun onStop() {
         super.onStop()
-        // 离开应用（Home 键/切到其他应用）时停止播放，避免后台隐形出声。
-        (application as BaktvApp).container.player.stop()
+        // 电视离开前台时停止播放，避免后台隐形出声；手机只是点歌遥控，不占用播放器。
+        if (!isPhone) container.player.stop()
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) container.remote.stop()
+        super.onDestroy()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val container = (application as BaktvApp).container
 
         if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             intent.getStringExtra("catalog_url")?.let { url ->
@@ -43,8 +58,16 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             BaktvTheme {
-                AppNav(container, initialScreen = startScreen)
+                if (isPhone) {
+                    PhoneRemoteApp(container)
+                } else {
+                    AppNav(container, initialScreen = startScreen)
+                }
             }
+        }
+
+        if (!isPhone) {
+            container.remote.start()
         }
     }
 }

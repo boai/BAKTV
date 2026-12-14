@@ -31,6 +31,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -38,7 +39,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.boai.baktv.data.model.Song
+import com.boai.baktv.data.remote.RemoteServiceState
 import com.boai.baktv.ui.components.FocusableButton
+import com.boai.baktv.ui.components.QrPanel
 import com.boai.baktv.ui.components.QrPanel
 import com.boai.baktv.ui.theme.BaktvBackground
 import com.boai.baktv.ui.theme.BaktvGold
@@ -110,6 +113,21 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(18.dp),
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
+            item("nas") {
+                NasSection(
+                    state = state,
+                    onScan = viewModel::scanNas,
+                    onToggleAuto = viewModel::toggleNasAutoScan,
+                    onClear = viewModel::clearNas,
+                )
+            }
+            item("remote") {
+                RemoteSection(
+                    remote = state.remote,
+                    onStart = viewModel::startRemote,
+                    onStop = viewModel::stopRemote,
+                )
+            }
             item("catalog") {
                 CatalogSection(
                     state = state,
@@ -144,6 +162,90 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+@Composable
+private fun NasSection(
+    state: SettingsUiState,
+    onScan: () -> Unit,
+    onToggleAuto: () -> Unit,
+    onClear: () -> Unit,
+) {
+    SectionTitle("NAS 曲库")
+    val nas = state.nasStatus
+    val statusText = when {
+        nas.scanning -> "正在扫描：${nas.directories} 个目录，已发现 ${nas.found} 首"
+        nas.error != null -> "扫描失败：${nas.error}"
+        nas.found > 0 -> "已识别 ${nas.found} 首" + (nas.scannedAt?.take(16)?.replace("T", " ")?.let { " · $it" } ?: "")
+        state.nasConfig.configured -> "已配置 ${state.nasConfig.displayHost()}，尚未扫描"
+        else -> "未配置"
+    }
+    Text(statusText, fontSize = 13.sp, color = if (nas.error != null) BaktvGold else BaktvTextSecondary)
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FocusableButton(
+            label = if (nas.scanning) "扫描中…" else "重新扫描",
+            onClick = onScan,
+            enabled = state.nasConfig.configured && !nas.scanning,
+        )
+        FocusableButton(
+            label = "自动扫描：${if (state.nasConfig.autoScan) "开" else "关"}",
+            onClick = onToggleAuto,
+            enabled = state.nasConfig.configured,
+        )
+        FocusableButton("清除 NAS", onClear, enabled = state.nasConfig.configured)
+    }
+    Spacer(Modifier.height(6.dp))
+    Text(
+        "配置入口在手机点歌页「曲库/NAS」：填写 WebDAV 地址、账号密码后保存，电视会自动扫描。" +
+            " 群晖：控制面板 → 文件服务 → WebDAV；地址示例 http://192.168.1.10:5005/music。",
+        fontSize = 11.sp,
+        color = BaktvTextSecondary,
+    )
+    if (nas.error != null) {
+        Text(nas.error, fontSize = 11.sp, color = BaktvGold)
+    }
+}
+
+@Composable
+private fun RemoteSection(
+    remote: RemoteServiceState,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+) {
+    SectionTitle("手机点歌")
+    if (remote.running && remote.url != null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val matrix = remember(remote.url) { runCatching { QrCode.matrix(remote.url, 512) }.getOrNull() }
+            if (matrix != null) {
+                QrPanel(
+                    matrix = matrix,
+                    modifier = Modifier
+                        .size(120.dp)
+                        .background(Color.White, RoundedCornerShape(10.dp))
+                        .padding(7.dp),
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("手机扫码即可点歌", fontSize = 13.sp, color = NeonCyan)
+                Text(remote.url, fontSize = 12.sp, color = BaktvTextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("配对码 ${remote.token.orEmpty()}", fontSize = 12.sp, color = BaktvGold)
+                Spacer(Modifier.height(6.dp))
+                FocusableButton("停止手机点歌服务", onStop)
+            }
+        }
+    } else {
+        Text(remote.error ?: "未启动。启动后手机扫码即可点歌，无需安装 App。", fontSize = 13.sp, color = if (remote.error != null) BaktvGold else BaktvTextSecondary)
+        Spacer(Modifier.height(8.dp))
+        FocusableButton("启动手机点歌服务", onStart)
+    }
+    Spacer(Modifier.height(6.dp))
+    Text(
+        "手机与电视同一 Wi-Fi；装了 BAKTV 手机版会自动发现电视。网页端也可配置 NAS、点歌、切歌。",
+        fontSize = 11.sp,
+        color = BaktvTextSecondary,
+    )
 }
 
 @Composable
@@ -351,7 +453,7 @@ private fun PlaySection(state: SettingsUiState, onToggleDefaultMelody: () -> Uni
 private fun AboutSection() {
     SectionTitle("关于")
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("BAKTV 1.0.0 · 电视端点歌与跟唱", style = MaterialTheme.typography.bodyMedium, color = BaktvTextPrimary)
+        Text("BAKTV 2.0.0 · 电视 + 手机 + NAS 点歌", style = MaterialTheme.typography.bodyMedium, color = BaktvTextPrimary)
         Text(
             "内置曲目均为公有领域/传统作品；在线曲库仅收录 PD / CC0 / CC BY / CC BY-SA，并展示来源与许可。",
             style = MaterialTheme.typography.bodySmall,

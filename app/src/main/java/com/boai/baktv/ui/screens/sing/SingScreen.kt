@@ -311,7 +311,7 @@ private fun TopBar(state: PlayerUiState) {
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(
-                text = modeLabel(song, state.melodyEnabled),
+                text = modeLabel(song, state.melodyEnabled, state.audioTracks.size),
                 style = MaterialTheme.typography.titleMedium,
                 color = BaktvGold,
             )
@@ -345,15 +345,16 @@ private fun Controls(
             focusRequester = playFocus,
         )
         val synth = state.song?.kind == MediaKind.SYNTH
+        val multiAudio = state.audioTracks.size > 1
         ControlIconButton(
             icon = "♪",
-            label = if (synth) {
-                if (state.melodyEnabled) "切到伴唱" else "切到原唱"
-            } else {
-                "无伴唱轨"
+            label = when {
+                synth -> if (state.melodyEnabled) "切到伴唱" else "切到原唱"
+                multiAudio -> "音轨 ${state.audioTrackIndex + 1}/${state.audioTracks.size}"
+                else -> "无伴唱轨"
             },
             onClick = viewModel::toggleMelody,
-            enabled = synth,
+            enabled = synth || multiAudio,
         )
         ControlIconButton("⏭", "下一首", viewModel::next)
         ControlIconButton("☰", "已点 ($queueCount)", onQueue)
@@ -609,8 +610,8 @@ private fun CompletedDialog(
     }
 }
 
-private fun modeLabel(song: Song, melodyEnabled: Boolean): String = when (song.kind) {
+private fun modeLabel(song: Song, melodyEnabled: Boolean, audioTrackCount: Int): String = when (song.kind) {
     MediaKind.SYNTH -> if (melodyEnabled) "原唱" else "伴唱"
-    MediaKind.VIDEO -> "MV"
+    MediaKind.VIDEO -> if (audioTrackCount > 1) "MV · 可切原伴唱" else "MV"
     MediaKind.AUDIO -> "音频"
 }

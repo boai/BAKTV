@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d14">
+<title>BAKTV 手机点歌</title>
+<style>
+:root{--bg:#0b0d14;--panel:#171a26;--panel2:#202434;--line:rgba(255,255,255,.09);--text:#f6f6fa;--muted:#aab1c5;--pink:#ff3d81;--cyan:#22d3ee;--gold:#ffd166;--green:#34d399}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-tap-highlight-color:transparent}
+body{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:9;display:flex;align-items:center;gap:10px;padding:14px 16px;background:linear-gradient(180deg,rgba(11,13,20,.98),rgba(11,13,20,.82));backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.brand{font-size:22px;font-weight:900;letter-spacing:.5px;background:linear-gradient(90deg,var(--pink),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand small{display:block;font-size:10px;font-weight:600;color:var(--muted);letter-spacing:2px;-webkit-text-fill-color:var(--muted)}
+.conn{margin-left:auto;font-size:11px;color:var(--muted);text-align:right;line-height:1.4}
+.conn b{display:block;color:var(--green);font-size:12px}
+main{padding:14px 14px 0;max-width:720px;margin:0 auto}
+.card{background:linear-gradient(145deg,var(--panel),#10121b);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:14px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.now-top{display:flex;gap:12px;align-items:center}
+.cover{width:58px;height:58px;border-radius:14px;background:linear-gradient(135deg,var(--pink),#7c4dff);display:flex;align-items:center;justify-content:center;font-size:26px;flex:0 0 auto}
+.now-title{font-size:19px;font-weight:800;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.now-artist{font-size:13px;color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{display:inline-block;font-size:10px;padding:2px 6px;border-radius:6px;background:rgba(34,211,238,.14);color:var(--cyan);margin-left:6px;vertical-align:middle}
+.bar{height:6px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden;margin:12px 0 4px}
+.bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--pink),var(--cyan));border-radius:4px;transition:width .4s linear}
+.times{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.controls{display:flex;gap:8px;margin-top:12px}
+button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:11px 14px;font-weight:700;cursor:pointer;touch-action:manipulation}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.4}
+.controls button{flex:1;padding:12px 6px;font-size:14px}
+.controls .primary{background:linear-gradient(135deg,var(--pink),#c026d3);border:0}
+.tabs{display:flex;gap:8px;margin:2px 0 12px}
+.tabs button{flex:1;background:transparent;border:1px solid transparent;color:var(--muted);font-size:15px}
+.tabs button.active{background:rgba(255,61,129,.12);border-color:rgba(255,61,129,.4);color:#fff}
+.search{display:flex;gap:8px;margin-bottom:10px}
+.search input{flex:1;min-width:0;font:inherit;font-size:16px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:13px 14px;outline:none}
+.search input:focus{border-color:rgba(34,211,238,.6);box-shadow:0 0 0 3px rgba(34,211,238,.1)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px;margin-bottom:4px;scrollbar-width:none}
+.chips button{white-space:nowrap;padding:7px 12px;border-radius:999px;font-size:12px;color:var(--muted);background:transparent}
+.chips button.active{color:#fff;border-color:var(--cyan);background:rgba(34,211,238,.12)}
+.list{display:flex;flex-direction:column;gap:8px}
+.row{display:flex;align-items:center;gap:11px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 11px}
+.code{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--gold);background:rgba(255,209,102,.1);padding:5px 7px;border-radius:8px;min-width:54px;text-align:center}
+.meta{flex:1;min-width:0}
+.title{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:12px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .add{background:linear-gradient(135deg,rgba(255,61,129,.9),rgba(124,77,255,.9));border:0;border-radius:10px;padding:9px 13px;font-size:13px;white-space:nowrap}
+.row .play{background:rgba(34,211,238,.13);color:var(--cyan);border:1px solid rgba(34,211,238,.3);border-radius:10px;padding:9px 11px;font-size:12px;white-space:nowrap}
+.empty{padding:38px 10px;text-align:center;color:var(--muted);font-size:14px;line-height:1.7}
+.queue-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.queue-head h2{font-size:16px;margin:0;flex:1}
+.queue-head button{font-size:12px;padding:8px 12px;color:var(--muted)}
+.qrow{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.qrow:last-child{border-bottom:0}
+.qnum{width:26px;color:var(--cyan);font-weight:800;font-size:13px;text-align:center}
+.qmeta{flex:1;min-width:0}
+.qops{display:flex;gap:5px}
+.qops button{padding:7px 9px;font-size:12px;border-radius:9px;background:var(--panel2)}
+label{display:block;font-size:12px;color:var(--muted);margin:12px 0 5px}
+.input{width:100%;font:inherit;font-size:15px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:11px 12px;outline:none}
+.input:focus{border-color:rgba(34,211,238,.6)}
+.hint{font-size:11px;color:var(--muted);line-height:1.6;margin-top:8px}
+.status{font-size:12px;color:var(--muted);line-height:1.7;background:rgba(255,255,255,.03);padding:10px 12px;border-radius:12px;margin-top:10px}
+.status b{color:var(--gold)}
+.actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.actions button{flex:1;min-width:120px}
+#toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:rgba(20,22,32,.96);border:1px solid rgba(34,211,238,.4);color:#fff;padding:11px 18px;border-radius:999px;font-size:13px;opacity:0;pointer-events:none;transition:.25s;z-index:99;max-width:86vw;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media(min-width:620px){main{padding-top:20px}.row .code{min-width:64px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">BAKTV<small>手机点歌台</small></div>
+  <div class="conn"><b id="connState">连接中…</b><span id="connCount"></span></div>
+</header>
+<main>
+  <section class="card" id="nowCard">
+    <div class="now-top">
+      <div class="cover">🎤</div>
+      <div style="min-width:0;flex:1">
+        <div class="now-title" id="nowTitle">等待点歌</div>
+        <div class="now-artist" id="nowArtist">在下面搜索并点歌，电视会立即播放</div>
+      </div>
+    </div>
+    <div class="bar"><i id="progress"></i></div>
+    <div class="times"><span id="pos">00:00</span><span id="dur">00:00</span></div>
+    <div class="controls">
+      <button id="btnRestart" type="button">重唱</button>
+      <button id="btnToggle" class="primary" type="button">暂停</button>
+      <button id="btnMelody" type="button">原伴唱</button>
+      <button id="btnNext" type="button">下一首</button>
+    </div>
+  </section>
+
+  <nav class="tabs">
+    <button class="active" data-tab="pick" type="button">点歌</button>
+    <button data-tab="queue" type="button">已点 <span id="queueBadge"></span></button>
+    <button data-tab="nas" type="button">曲库/NAS</button>
+  </nav>
+
+  <section id="tab-pick">
+    <div class="search">
+      <input id="q" type="search" inputmode="search" autocomplete="off" placeholder="歌名 / 歌手 / 拼音首字母 / 点歌编号">
+      <button id="btnClear" type="button">清空</button>
+    </div>
+    <div class="chips" id="chips">
+      <button class="active" data-filter="all" type="button">全部</button>
+      <button data-filter="nas" type="button">NAS 曲库</button>
+      <button data-filter="local" type="button">本机</button>
+      <button data-filter="online" type="button">在线</button>
+    </div>
+    <div class="list" id="results"><div class="empty">正在读取曲库…</div></div>
+  </section>
+
+  <section id="tab-queue" hidden>
+    <div class="card">
+      <div class="queue-head"><h2>已点队列</h2><button id="btnClearQueue" type="button">清空</button></div>
+      <div id="queueList"><div class="empty">还没有点歌</div></div>
+    </div>
+  </section>
+
+  <section id="tab-nas" hidden>
+    <div class="card">
+      <div class="queue-head"><h2>NAS 曲库</h2><button id="btnScan" type="button">重新扫描</button></div>
+      <div class="status" id="nasStatus">未配置</div>
+      <label for="nasUrl">WebDAV 地址</label>
+      <input class="input" id="nasUrl" placeholder="http://192.168.1.10:5005/music" autocapitalize="off" autocorrect="off">
+      <label for="nasUser">用户名（可留空）</label>
+      <input class="input" id="nasUser" autocomplete="username">
+      <label for="nasPass">密码（可留空）</label>
+      <input class="input" id="nasPass" type="password" autocomplete="current-password">
+      <div class="actions"><button id="btnSaveNas" class="primary" type="button">保存并扫描</button></div>
+      <div class="hint">群晖在「控制面板 → 文件服务 → WebDAV」启用；QNAP/Nextcloud 同理。地址要指向音乐根目录。扫描只建索引，不复制文件。</div>
+    </div>
+    <div class="card">
+      <div class="queue-head"><h2>开放曲库</h2><button id="btnCatalog" type="button">检查更新</button></div>
+      <div class="status" id="catalogStatus">—</div>
+    </div>
+    <div class="card">
+      <div class="queue-head"><h2>链接导入</h2></div>
+      <label for="importUrl">音视频直链（mp3 / m4a / flac / mp4 / mkv…）</label>
+      <input class="input" id="importUrl" placeholder="https://example.com/song.mp3" autocapitalize="off" autocorrect="off">
+      <label for="importTitle">歌名（可留空，从文件名解析）</label>
+      <input class="input" id="importTitle">
+      <label for="importArtist">歌手（可留空）</label>
+      <input class="input" id="importArtist">
+      <div class="actions"><button id="btnImport" class="primary" type="button">下载到本机曲库</button></div>
+      <div class="status" id="importStatus">只支持可直接下载的媒体文件；商业平台页面链接需要先取得直链。</div>
+    </div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

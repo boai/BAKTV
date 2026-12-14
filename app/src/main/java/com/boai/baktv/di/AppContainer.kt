@@ -7,13 +7,18 @@ import com.boai.baktv.data.catalog.CatalogRepository
 import com.boai.baktv.data.catalog.HttpCatalogRemote
 import com.boai.baktv.data.favorites.FavoritesRepository
 import com.boai.baktv.data.local.AndroidMediaMetadataReader
+import com.boai.baktv.data.local.ImportRepository
 import com.boai.baktv.data.local.LocalLibraryRepository
 import com.boai.baktv.data.local.UploadServer
+import com.boai.baktv.data.ktv.KtvController
 import com.boai.baktv.data.lyrics.DefaultLyricsProvider
 import com.boai.baktv.data.lyrics.LyricsRepository
+import com.boai.baktv.data.nas.NasRepository
+import com.boai.baktv.data.nas.WebDavClient
 import com.boai.baktv.data.model.Catalog
 import com.boai.baktv.data.model.MediaKind
 import com.boai.baktv.data.queue.QueueRepository
+import com.boai.baktv.data.remote.RemoteController
 import com.boai.baktv.data.settings.SettingsRepository
 import com.boai.baktv.data.settings.settingsDataStore
 import com.boai.baktv.playback.EngineFactory
@@ -23,6 +28,7 @@ import com.boai.baktv.playback.synth.SynthPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
@@ -62,9 +68,22 @@ class AppContainer(context: Context) {
         json = json,
         cacheFile = File(appContext.filesDir, "lyrics-cache.json"),
     )
+    val importQueue = ImportRepository(
+        client = client,
+        library = localLibrary,
+        scope = scope,
+        cacheDir = File(appContext.cacheDir, "imports"),
+    )
+    val nas = NasRepository(
+        settings = settings,
+        dav = WebDavClient(client),
+        json = json,
+        indexFile = File(appContext.filesDir, "nas-library.json"),
+    )
     val catalog = CatalogRepository(
         builtin = BuiltinSongs.songs,
         localSongs = localLibrary.songs,
+        nasSongs = nas.songs,
         remote = HttpCatalogRemote(client, json),
         cache = CatalogCache(File(appContext.filesDir, "catalog.json"), json),
         settings = settings,
@@ -77,7 +96,7 @@ class AppContainer(context: Context) {
         if (song.kind == MediaKind.SYNTH) {
             SynthPlayer(appContext)
         } else {
-            MediaPlayerEngine(appContext)
+            MediaPlayerEngine(appContext) { url -> nas.authHeaderFor(url) }
         }
     }
 
@@ -85,16 +104,35 @@ class AppContainer(context: Context) {
         queue = queue,
         catalog = catalog,
         engineFactory = engineFactory,
-        lyricsProvider = DefaultLyricsProvider(lyrics),
+        lyricsProvider = DefaultLyricsProvider(lyrics, nas),
         settings = settings,
         scope = playerScope,
+    )
+
+    val ktv = KtvController(queue, player, scope)
+
+    val remote = RemoteController(
+        context = appContext,
+        catalog = catalog,
+        queue = queue,
+        player = player,
+        ktv = ktv,
+        nas = nas,
+        imports = importQueue,
+        settings = settings,
+        scope = scope,
     )
 
     init {
         scope.launch {
             queue.load()
             localLibrary.load()
+            nas.load()
             catalog.load()
+            val nasConfig = settings.nasConfig.first()
+            if (nasConfig.configured && nasConfig.autoScan) {
+                launch { nas.scan(nasConfig) }
+            }
             catalog.refreshIfStale()
         }
     }

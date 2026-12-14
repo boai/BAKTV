@@ -42,7 +42,6 @@ import com.boai.baktv.data.model.Song
 import com.boai.baktv.ui.components.FocusableButton
 import com.boai.baktv.ui.components.FocusableSurface
 import com.boai.baktv.ui.components.GradientCover
-import com.boai.baktv.ui.components.SongCard
 import com.boai.baktv.ui.theme.BaktvBackground
 import com.boai.baktv.ui.theme.BaktvTextPrimary
 import com.boai.baktv.ui.theme.BaktvTextSecondary
@@ -301,7 +300,7 @@ fun FavoritesScreen(
         SongGrid(
             songs = songs,
             onPlaySong = onPlaySong,
-            emptyText = "还没有收藏，按歌曲浮层的爱心加入",
+            emptyText = "还没有收藏（在搜索/点歌列表里长按收藏功能后续开放）",
             favoriteIds = state.favoriteIds.toSet(),
         )
     }
@@ -355,33 +354,12 @@ private fun SongGrid(
     emptyText: String,
     favoriteIds: Set<String> = emptySet(),
 ) {
-    if (songs.isEmpty()) {
-        EmptyHint(emptyText)
-        return
-    }
-    val firstFocus = remember { FocusRequester() }
-    var applied by remember { mutableStateOf(false) }
-    LaunchedEffect(songs.isNotEmpty()) {
-        if (!applied && songs.isNotEmpty()) {
-            applied = true
-            runCatching { firstFocus.requestFocus() }
-        }
-    }
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 260.dp),
-        contentPadding = PaddingValues(bottom = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
-            SongCard(
-                song = song,
-                onClick = { onPlaySong(song) },
-                focusRequester = if (index == 0) firstFocus else null,
-                isFavorite = song.id in favoriteIds,
-            )
-        }
-    }
+    com.boai.baktv.ui.components.SongTable(
+        songs = songs,
+        onEnqueue = onPlaySong,
+        emptyText = emptyText,
+        modifier = Modifier.fillMaxSize(),
+    )
 }
 
 @Composable

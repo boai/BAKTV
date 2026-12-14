@@ -58,7 +58,7 @@ import com.boai.baktv.ui.theme.NeonMagenta
 fun SearchScreen(
     viewModel: SearchViewModel,
     onBack: () -> Unit,
-    onPlaySong: (Song) -> Unit,
+    onEnqueue: (Song) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val keyboardFocus = remember { FocusRequester() }
@@ -102,7 +102,7 @@ fun SearchScreen(
             },
     ) {
         Column(
-            modifier = Modifier.width(640.dp).fillMaxHeight(),
+            modifier = Modifier.width(560.dp).fillMaxHeight(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -146,9 +146,9 @@ fun SearchScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 FilterChip("全部", state.filter == null) { viewModel.setFilter(null) }
-                FilterChip("内置", state.filter == SongSource.BUILTIN) { viewModel.setFilter(SongSource.BUILTIN) }
+                FilterChip("NAS", state.filter == SongSource.NAS) { viewModel.setFilter(SongSource.NAS) }
+                FilterChip("本机", state.filter == SongSource.LOCAL) { viewModel.setFilter(SongSource.LOCAL) }
                 FilterChip("在线", state.filter == SongSource.ONLINE) { viewModel.setFilter(SongSource.ONLINE) }
-                FilterChip("本地", state.filter == SongSource.LOCAL) { viewModel.setFilter(SongSource.LOCAL) }
             }
 
             TvKeyboard(
@@ -186,19 +186,12 @@ fun SearchScreen(
                     color = BaktvTextSecondary,
                 )
             } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 8.dp),
+                com.boai.baktv.ui.components.SongTable(
+                    songs = state.results,
+                    onEnqueue = onEnqueue,
+                    firstFocusRequester = resultsFocus,
                     modifier = Modifier.fillMaxSize(),
-                ) {
-                    itemsIndexed(state.results, key = { _, song -> song.id }) { index, song ->
-                        ResultCard(
-                            song = song,
-                            onClick = { onPlaySong(song) },
-                            focusRequester = if (index == 0) resultsFocus else null,
-                        )
-                    }
-                }
+                )
             }
         }
     }
@@ -219,54 +212,6 @@ private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (selected) NeonMagenta else BaktvTextPrimary,
             )
-        }
-    }
-}
-
-@Composable
-private fun ResultCard(
-    song: Song,
-    onClick: () -> Unit,
-    focusRequester: FocusRequester?,
-) {
-    FocusableSurface(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
-        shape = RoundedCornerShape(12.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            GradientCover(
-                seed = song.id,
-                title = song.title,
-                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)),
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = song.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = BaktvTextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${song.artist} · ${songSourceLabel(song.source)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BaktvTextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            song.durationSec?.let { seconds ->
-                Text(
-                    text = formatSongDuration(seconds),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BaktvTextSecondary,
-                )
-            }
         }
     }
 }

@@ -8,7 +8,12 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.boai.baktv.data.model.Song
 import com.boai.baktv.data.model.SongSource
 import kotlinx.coroutines.CoroutineScope
@@ -21,27 +26,51 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 /**
- * Media3 播放引擎：在线 URL 与本地文件共用。
- * ExoPlayer 的调用必须在主线程，因此 play/pause/seek 都投递到 mainScope。
+ * Media3 播放引擎：在线 URL、NAS WebDAV 与本地文件共用。
+ *
+ * NAS 场景下 OkHttp 数据源会在请求时向 [authProvider] 查询 Basic Auth，
+ * 只在目标主机匹配时附加凭据，不会把 NAS 密码发给在线曲库。
  */
-class MediaPlayerEngine(context: Context) : PlaybackEngine {
+class MediaPlayerEngine(
+    context: Context,
+    private val authProvider: (String) -> String? = { null },
+) : PlaybackEngine {
 
     private val appContext = context.applicationContext
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(PlaybackState())
     override val state = _state.asStateFlow()
 
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .addInterceptor { chain ->
+            val request = chain.request()
+            val auth = authProvider(request.url.toString())
+            val next = request.newBuilder()
+                .header("User-Agent", "BAKTV/2.0 (Android TV)")
+            if (!auth.isNullOrBlank()) next.header("Authorization", auth)
+            chain.proceed(next.build())
+        }
+        .build()
+
     private var player: ExoPlayer? = null
     private var pollJob: Job? = null
+    private var audioGroups: List<Tracks.Group> = emptyList()
+    private data class AudioOption(val group: Int, val track: Int, val label: String)
+    private var audioOptions: List<AudioOption> = emptyList()
 
     val exoPlayer: ExoPlayer get() = ensurePlayer()
 
     private fun ensurePlayer(): ExoPlayer {
         player?.let { return it }
-        val exo = ExoPlayer.Builder(appContext).build()
+        val dataSource = DefaultDataSource.Factory(appContext, OkHttpDataSource.Factory(httpClient))
+        val exo = ExoPlayer.Builder(appContext, DefaultMediaSourceFactory(dataSource)).build()
         exo.setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -69,7 +98,10 @@ class MediaPlayerEngine(context: Context) : PlaybackEngine {
                         durationMs = if (duration > 0L) duration else current.durationMs,
                     )
                 }
-                if (playbackState == Player.STATE_READY) startPolling()
+                if (playbackState == Player.STATE_READY) {
+                    refreshAudioTracks(exo)
+                    startPolling()
+                }
                 if (playbackState == Player.STATE_ENDED) stopPolling()
             }
 
@@ -85,6 +117,10 @@ class MediaPlayerEngine(context: Context) : PlaybackEngine {
                         stopPolling()
                     }
                 }
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                refreshAudioTracks(exo, tracks)
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -110,6 +146,8 @@ class MediaPlayerEngine(context: Context) : PlaybackEngine {
                 !song.mediaUrl.isNullOrBlank() -> Uri.parse(song.mediaUrl)
                 else -> throw IllegalArgumentException("缺少播放地址：${song.title}")
             }
+            audioGroups = emptyList()
+            audioOptions = emptyList()
             _state.value = PlaybackState(
                 song = song,
                 status = PlaybackStatus.PREPARING,
@@ -133,7 +171,43 @@ class MediaPlayerEngine(context: Context) : PlaybackEngine {
     }
 
     override fun setMelodyEnabled(enabled: Boolean) {
-        // 在线/本地媒体没有独立伴唱轨，UI 会禁用该按钮。
+        // 内置合成器专用；普通媒体通过音轨切换。
+    }
+
+    override fun audioTracks(): List<String> = audioOptions.map { it.label }
+
+    override fun selectAudioTrack(index: Int) {
+        val option = audioOptions.getOrNull(index) ?: return
+        val group = audioGroups.getOrNull(option.group) ?: return
+        mainScope.launch {
+            val exo = ensurePlayer()
+            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, option.track))
+                .build()
+            _state.update { it.copy(audioTrackIndex = index) }
+        }
+    }
+
+    private fun refreshAudioTracks(exo: ExoPlayer, tracks: Tracks = exo.currentTracks) {
+        audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.isSupported }
+        val options = buildList {
+            audioGroups.forEachIndexed { groupIndex, group ->
+                for (trackIndex in 0 until group.length) {
+                    val format = runCatching { group.getTrackFormat(trackIndex) }.getOrNull()
+                    val label = format?.label?.takeIf { it.isNotBlank() }
+                        ?: format?.language?.takeIf { it.isNotBlank() }
+                        ?: if (group.length > 1) "音轨 ${trackIndex + 1}" else "音轨 ${groupIndex + 1}"
+                    add(AudioOption(groupIndex, trackIndex, label))
+                }
+            }
+        }
+        audioOptions = options
+        _state.update { current ->
+            current.copy(
+                audioTracks = options.map { it.label },
+                audioTrackIndex = current.audioTrackIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0)),
+            )
+        }
     }
 
     override fun release() {

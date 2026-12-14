@@ -1,6 +1,7 @@
 package com.boai.baktv.data.search
 
 import com.boai.baktv.data.model.Song
+import com.boai.baktv.data.model.SongCode
 import com.boai.baktv.util.Pinyin
 
 /** 预计算后的可搜索字段，避免每次按键都做拼音转换。 */
@@ -13,6 +14,7 @@ data class IndexedSong(
     val artistPinyin: String,
     val artistInitials: String,
     val tagText: String,
+    val code: String,
 )
 
 /**
@@ -39,6 +41,7 @@ class SongIndex {
                 append(' ')
                 append(Pinyin.initials(tags))
             },
+            code = SongCode.of(song.id),
         )
     }
 
@@ -59,6 +62,15 @@ class SongIndex {
     }
 
     private fun score(item: IndexedSong, token: String): Int {
+        val digits = token.filter(Char::isDigit)
+        if (digits.length >= 4) {
+            return when {
+                item.code == digits -> 120
+                item.code.startsWith(digits) -> 110
+                item.code.contains(digits) -> 100
+                else -> 0
+            }
+        }
         val needle = normalize(token)
         if (needle.isEmpty()) return 0
         return when {

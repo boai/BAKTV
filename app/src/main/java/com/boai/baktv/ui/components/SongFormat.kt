@@ -7,6 +7,7 @@ fun songSourceLabel(source: SongSource): String = when (source) {
     SongSource.BUILTIN -> "内置"
     SongSource.ONLINE -> "在线"
     SongSource.LOCAL -> "本地"
+    SongSource.NAS -> "NAS"
 }
 
 fun formatSongDuration(seconds: Int): String = "%02d:%02d".format(seconds / 60, seconds % 60)

@@ -13,6 +13,8 @@ data class PlaybackState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val melodyEnabled: Boolean = true,
+    val audioTracks: List<String> = emptyList(),
+    val audioTrackIndex: Int = 0,
     val error: String? = null,
 )
 
@@ -24,5 +26,11 @@ interface PlaybackEngine {
     fun pause()
     fun seekTo(positionMs: Long)
     fun setMelodyEnabled(enabled: Boolean)
+
+    /** 视频多音轨（原唱/伴唱）标签；单音轨返回空。 */
+    fun audioTracks(): List<String> = emptyList()
+
+    fun selectAudioTrack(index: Int) = Unit
+
     fun release()
 }

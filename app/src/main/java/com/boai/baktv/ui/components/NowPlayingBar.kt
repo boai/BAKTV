@@ -95,7 +95,7 @@ fun NowPlayingBar(
                 FocusableButton(label = if (ui.isPlaying) "暂停" else "继续", onClick = onTogglePlay)
                 if (ui.canToggleMelody) {
                     FocusableButton(
-                        label = if (ui.melodyEnabled) "切到伴唱" else "切到原唱",
+                        label = "切换原伴唱",
                         onClick = onToggleMelody,
                     )
                 }

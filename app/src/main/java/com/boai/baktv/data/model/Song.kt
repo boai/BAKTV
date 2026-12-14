@@ -2,8 +2,8 @@ package com.boai.baktv.data.model
 
 import kotlinx.serialization.Serializable
 
-/** 曲目来源：内置合成曲、在线开放曲库、用户本地导入。 */
-enum class SongSource { BUILTIN, ONLINE, LOCAL }
+/** 曲目来源：内置合成曲、在线开放曲库、用户本地导入、NAS 曲库。 */
+enum class SongSource { BUILTIN, ONLINE, LOCAL, NAS }
 
 /** 播放类型：内置实时合成、音频文件、视频 MV。 */
 enum class MediaKind { SYNTH, AUDIO, VIDEO }
@@ -40,6 +40,10 @@ data class Song(
     val sourceUrl: String? = null,
     val addedAt: String? = null,
     val localPath: String? = null,
+    /** NAS 上的 WebDAV 资源路径；仅 source=NAS 时有效。 */
+    val remotePath: String? = null,
+    /** 同名 .lrc 的 WebDAV 地址；按需下载，不随曲库索引批量拉取。 */
+    val lrcUrl: String? = null,
 )
 
 /** 在线曲库目录文件（catalog.json）的根结构。 */

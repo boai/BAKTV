@@ -27,6 +27,8 @@ data class PlayerUiState(
     val durationMs: Long = 0L,
     val lyrics: List<LrcLine> = emptyList(),
     val melodyEnabled: Boolean = true,
+    val audioTracks: List<String> = emptyList(),
+    val audioTrackIndex: Int = 0,
     val autoNextRemainingSec: Int? = null,
     val error: String? = null,
     val completed: Boolean = false,
@@ -99,11 +101,21 @@ class PlayerController(
         currentSong?.let { playSong(it) }
     }
 
+    /** 内置曲目切引导旋律；视频多音轨（原唱/伴唱）循环切换。 */
     fun toggleMelody() {
-        if (currentSong?.kind != MediaKind.SYNTH) return
-        val enabled = !_uiState.value.melodyEnabled
-        engine?.setMelodyEnabled(enabled)
-        _uiState.update { it.copy(melodyEnabled = enabled) }
+        val song = currentSong ?: return
+        if (song.kind == MediaKind.SYNTH) {
+            val enabled = !_uiState.value.melodyEnabled
+            engine?.setMelodyEnabled(enabled)
+            _uiState.update { it.copy(melodyEnabled = enabled) }
+            return
+        }
+        val state = _uiState.value
+        if (state.audioTracks.size > 1) {
+            val next = (state.audioTrackIndex + 1) % state.audioTracks.size
+            engine?.selectAudioTrack(next)
+            _uiState.update { it.copy(audioTrackIndex = next) }
+        }
     }
 
     /** 退出演唱页：停止所有请求并释放 PCM/ExoPlayer，避免后台出声。 */
@@ -194,7 +206,9 @@ class PlayerController(
         scope.launch { attempt { settings.setContinue(song.id, startAtMs) } }
 
         // 歌词不阻塞播放：内置合成与视频不查 LRCLIB，其余无歌词曲目后台拉取
-        if (song.lrc == null && song.kind != MediaKind.SYNTH && song.kind != MediaKind.VIDEO) {
+        if (song.lrc == null && song.kind != MediaKind.SYNTH &&
+            (song.kind != MediaKind.VIDEO || !song.lrcUrl.isNullOrBlank())
+        ) {
             lyricsJob = scope.launch {
                 val lyrics = attempt { lyricsProvider.lyricsFor(song) }.getOrDefault(emptyList())
                 if (gen == generation && lyrics.isNotEmpty()) {
@@ -216,6 +230,8 @@ class PlayerController(
                         positionMs = state.positionMs,
                         durationMs = if (state.durationMs > 0L) state.durationMs else current.durationMs,
                         melodyEnabled = state.melodyEnabled,
+                        audioTracks = state.audioTracks,
+                        audioTrackIndex = state.audioTrackIndex,
                         error = state.error ?: current.error,
                     )
                 }

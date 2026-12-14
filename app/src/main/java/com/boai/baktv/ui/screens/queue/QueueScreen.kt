@@ -49,6 +49,7 @@ fun QueueScreen(
     viewModel: QueueViewModel,
     onBack: () -> Unit,
     onStartQueue: () -> Unit,
+    onPlayItem: (QueueItem) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var confirmClear by remember { mutableStateOf(false) }
@@ -141,6 +142,7 @@ fun QueueScreen(
                     QueueRow(
                         number = state.items.indexOf(item) + 1,
                         item = item,
+                        onPlay = { onPlayItem(item) },
                         onTop = { viewModel.top(item.entry.id) },
                         onMoveUp = { viewModel.moveUp(item.entry.id) },
                         onMoveDown = { viewModel.moveDown(item.entry.id) },
@@ -156,6 +158,7 @@ fun QueueScreen(
 private fun QueueRow(
     number: Int,
     item: QueueItem,
+    onPlay: () -> Unit,
     onTop: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
@@ -197,6 +200,7 @@ private fun QueueRow(
         )
         Spacer(Modifier.width(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SmallAction("播放", onPlay)
             SmallAction("置顶", onTop)
             SmallAction("上移", onMoveUp)
             SmallAction("下移", onMoveDown)

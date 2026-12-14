@@ -1,0 +1,44 @@
+package com.boai.baktv.data.nas
+
+import com.boai.baktv.data.local.FileNameParser
+import com.boai.baktv.data.local.ParsedName
+
+/**
+ * KTV 曲库文件名清洗。
+ *
+ * 家庭 NAS 上的 KTV 文件常见形如：
+ *   "周杰伦 - 晴天 - 伴奏.mkv"
+ *   "【KTV】陈奕迅 - 富士山下(国语).mp4"
+ *   "01 邓丽君 - 月亮代表我的心 1080P.mkv"
+ * 先去掉画质/版本/音轨标记，再交给 FileNameParser 解析歌手与歌名。
+ */
+object KtvFileName {
+
+    private val bracketNoise = Regex(
+        """[\[【(（]\s*(?:KTV|ktv|MV|mv|高清|1080P|1080p|720P|4K|超清|原唱|伴唱|伴奏|纯伴奏|立体声|双音轨|国语|粤语|经典|怀旧|现场版?)[^\]】)）]*[\]】)）]""",
+    )
+    private val tailNoise = Regex(
+        """[\s._-]+(?:KTV|ktv|MV|高清|1080P|1080p|720P|4K|原唱|伴唱|伴奏|纯伴奏|国语|粤语|双音轨|经典|怀旧|现场版?)$""",
+    )
+
+    fun clean(fileName: String): String {
+        var value = fileName.substringBeforeLast('.', fileName)
+        value = value.replace(Regex("""^\s*\d{1,3}[\s._-]+"""), "")
+        value = value.replace(bracketNoise, " ")
+        value = value.replace(Regex("""\s+"""), " ").trim()
+        // 只剥掉尾部的 1~2 个标记，避免误伤 "伴娘" 之类的歌名。
+        repeat(2) { value = value.replace(tailNoise, "").trim() }
+        return value.ifBlank { fileName.substringBeforeLast('.', fileName) }
+    }
+
+    fun parse(fileName: String): ParsedName {
+        val cleaned = clean(fileName)
+        val parsed = FileNameParser.parse(cleaned)
+        return if (parsed.artist == "未知") {
+            // 没有分隔符时，整个清洗后的名字就是歌名。
+            ParsedName(title = cleaned, artist = "未知")
+        } else {
+            parsed
+        }
+    }
+}

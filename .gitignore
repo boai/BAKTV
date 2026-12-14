@@ -10,3 +10,7 @@ local.properties
 captures/
 *.apk
 *.aab
+
+.gradle-user/
+.android-home/
+.kotlin/
