@@ -92,9 +92,24 @@ fun formatMediaSpec(spec: MediaSpec): String {
 
 enum class QualityBadgeKind { HI_RES, LOSSLESS, VIDEO }
 
-data class QualityBadge(val text: String, val kind: QualityBadgeKind)
+/** 徽章等级：金标（24bit Hi-Res / 高帧率）、银标（30fps 档）、铜标（24/25fps 档）。 */
+enum class QualityBadgeTier { GOLD, SILVER, BRONZE }
 
-/** 给高音质/高画质歌曲生成专业标签：Hi-Res / FLAC / 1080P 24fps。 */
+data class QualityBadge(
+    val text: String,
+    val kind: QualityBadgeKind,
+    val tier: QualityBadgeTier? = null,
+)
+
+/** 按帧率划分金银铜标：≥50fps 金标，≥28fps 银标，其余铜标。 */
+fun frameRateTier(fps: Float?): QualityBadgeTier = when {
+    fps == null || fps <= 0.1f -> QualityBadgeTier.SILVER
+    fps >= 50f -> QualityBadgeTier.GOLD
+    fps >= 28f -> QualityBadgeTier.SILVER
+    else -> QualityBadgeTier.BRONZE
+}
+
+/** 给高音质/高画质歌曲生成专业标签：Hi-Res 金标 / FLAC 无损 / 1080P 帧率金银铜标。 */
 fun qualityBadge(spec: MediaSpec?): QualityBadge? {
     spec ?: return null
     val bits = spec.bitDepth ?: 0
@@ -106,7 +121,7 @@ fun qualityBadge(spec: MediaSpec?): QualityBadge? {
             bits >= 24 -> "${bits}bit"
             else -> formatSampleRate(sample)
         }
-        return QualityBadge("Hi-Res $detail", QualityBadgeKind.HI_RES)
+        return QualityBadge("Hi-Res $detail", QualityBadgeKind.HI_RES, QualityBadgeTier.GOLD)
     }
     if (codec in setOf("FLAC", "ALAC", "PCM", "DSD")) {
         return QualityBadge(codec, QualityBadgeKind.LOSSLESS)
@@ -114,8 +129,13 @@ fun qualityBadge(spec: MediaSpec?): QualityBadge? {
     val res = resolutionLabel(spec.width, spec.height)
     val longSide = max(spec.width ?: 0, spec.height ?: 0)
     if (res != null && longSide >= 1280) {
-        val fps = spec.frameRate?.takeIf { it > 0.1f }?.let(::formatFrameRate)
-        return QualityBadge(listOfNotNull(res, fps).joinToString(" "), QualityBadgeKind.VIDEO)
+        val fpsValue = spec.frameRate?.takeIf { it > 0.1f }
+        val fps = fpsValue?.let(::formatFrameRate)
+        return QualityBadge(
+            text = listOfNotNull(res, fps).joinToString(" "),
+            kind = QualityBadgeKind.VIDEO,
+            tier = frameRateTier(fpsValue),
+        )
     }
     return null
 }

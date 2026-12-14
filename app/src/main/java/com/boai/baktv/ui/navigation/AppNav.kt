@@ -210,7 +210,7 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
                         Screen.Home -> HomeScreen(
                             viewModel = homeVm,
                             onlineViewModel = onlineVm,
-                            onSearch = { push(Screen.Search) },
+                            searchViewModel = searchVm,
                             onEnqueue = ::enqueue,
                         )
 

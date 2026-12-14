@@ -3,10 +3,12 @@ package com.boai.baktv.playback
 import androidx.media3.exoplayer.ExoPlayer
 import com.boai.baktv.data.catalog.SongLookup
 import com.boai.baktv.data.lyrics.LrcLine
-import com.boai.baktv.data.lyrics.LrcParser
+import com.boai.baktv.data.lyrics.Lyrics
+import com.boai.baktv.data.lyrics.parseLyrics
 import com.boai.baktv.data.model.MediaKind
 import com.boai.baktv.data.model.MediaSpec
 import com.boai.baktv.data.model.Song
+import com.boai.baktv.data.model.SongSource
 import com.boai.baktv.data.queue.QueueStore
 import com.boai.baktv.data.settings.PlayerSettings
 import kotlinx.coroutines.CancellationException
@@ -27,6 +29,7 @@ data class PlayerUiState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val lyrics: List<LrcLine> = emptyList(),
+    val plainLyrics: List<String> = emptyList(),
     val melodyEnabled: Boolean = true,
     val audioTracks: List<String> = emptyList(),
     val audioTrackIndex: Int = 0,
@@ -167,12 +170,13 @@ class PlayerController(
         if (gen != generation) return
 
         currentSong = song
-        val immediateLyrics = song.lrc?.let { LrcParser.parse(it) } ?: emptyList()
+        val immediateLyrics = parseLyrics(song.lrc)
         _uiState.value = PlayerUiState(
             song = song,
             status = PlaybackStatus.PREPARING,
             durationMs = (song.durationSec ?: 0) * 1000L,
-            lyrics = immediateLyrics,
+            lyrics = immediateLyrics.timed,
+            plainLyrics = immediateLyrics.plain,
             mediaSpec = song.spec,
         )
 
@@ -192,11 +196,13 @@ class PlayerController(
             playable = resolved.getOrThrow()
             currentSong = playable
             _uiState.update {
+                val resolvedLyrics = playable.lrc?.let(::parseLyrics)
                 it.copy(
                     song = playable,
                     durationMs = (playable.durationSec ?: 0) * 1000L,
                     mediaSpec = playable.spec ?: it.mediaSpec,
-                    lyrics = playable.lrc?.let { text -> LrcParser.parse(text) } ?: it.lyrics,
+                    lyrics = resolvedLyrics?.timed ?: it.lyrics,
+                    plainLyrics = resolvedLyrics?.plain ?: it.plainLyrics,
                 )
             }
         }
@@ -239,14 +245,21 @@ class PlayerController(
         newEngine.play()
         scope.launch { attempt { settings.setContinue(playable.id, startAtMs) } }
 
-        // 歌词不阻塞播放：内置合成与视频不查 LRCLIB，其余无歌词曲目后台拉取
-        if (playable.lrc == null && playable.kind != MediaKind.SYNTH &&
-            (playable.kind != MediaKind.VIDEO || !playable.lrcUrl.isNullOrBlank())
-        ) {
+        // 歌词不阻塞播放：内置合成不查；在线视频无同名 LRC 时不查 LRCLIB；
+        // NAS/本机的视频与音频没有同名 LRC 时都会自动在线搜索歌词。
+        val shouldFetchLyrics = playable.lrc.isNullOrBlank() && playable.kind != MediaKind.SYNTH &&
+            (playable.kind != MediaKind.VIDEO || playable.source != SongSource.ONLINE || !playable.lrcUrl.isNullOrBlank())
+        if (shouldFetchLyrics) {
+            val engineDurationSec = _uiState.value.durationMs.takeIf { it > 0L }?.div(1000L)?.toInt()
+            val songForLyrics = if (playable.durationSec == null && engineDurationSec != null) {
+                playable.copy(durationSec = engineDurationSec)
+            } else {
+                playable
+            }
             lyricsJob = scope.launch {
-                val lyrics = attempt { lyricsProvider.lyricsFor(playable) }.getOrDefault(emptyList())
-                if (gen == generation && lyrics.isNotEmpty()) {
-                    _uiState.update { it.copy(lyrics = lyrics) }
+                val loaded = attempt { lyricsProvider.lyricsFor(songForLyrics) }.getOrNull() ?: Lyrics()
+                if (gen == generation && !loaded.isEmpty) {
+                    _uiState.update { it.copy(lyrics = loaded.timed, plainLyrics = loaded.plain) }
                 }
             }
         }

@@ -1,7 +1,6 @@
 package com.boai.baktv.di
 
 import android.content.Context
-import com.boai.baktv.data.builtin.BuiltinSongs
 import com.boai.baktv.data.catalog.CatalogCache
 import com.boai.baktv.data.catalog.CatalogRepository
 import com.boai.baktv.data.catalog.HttpCatalogRemote
@@ -39,6 +38,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import java.io.File
@@ -92,6 +92,7 @@ class AppContainer(context: Context) {
         json = json,
         indexFile = File(appContext.filesDir, "nas-library.json"),
         sftp = sftpNas,
+        scope = scope,
     )
     val onlineSearch = OnlineSearchRepository(
         source = BilibiliSource(
@@ -104,7 +105,7 @@ class AppContainer(context: Context) {
         file = File(appContext.filesDir, "online-discovered.json"),
     )
     val catalog = CatalogRepository(
-        builtin = BuiltinSongs.songs,
+        builtin = emptyList(),
         localSongs = localLibrary.songs,
         nasSongs = nas.songs,
         discoveredOnline = onlineSearch.songs,
@@ -149,7 +150,9 @@ class AppContainer(context: Context) {
         },
     )
 
-    /** 播放时识别到的歌曲技术规格缓存，列表可立即显示专业参数。 */
+    private val specCacheFile = File(appContext.filesDir, "media-specs.json")
+
+    /** 播放时识别到的歌曲技术规格缓存，列表可立即显示专业参数；持久化后重启仍保留标签。 */
     val mediaSpecCache = MutableStateFlow<Map<String, MediaSpec>>(emptyMap())
 
     val ktv = KtvController(queue, player, scope)
@@ -168,6 +171,11 @@ class AppContainer(context: Context) {
     )
 
     init {
+        runCatching {
+            if (specCacheFile.isFile) {
+                mediaSpecCache.value = json.decodeFromString<Map<String, MediaSpec>>(specCacheFile.readText())
+            }
+        }
         scope.launch {
             queue.load()
             onlineSearch.load()
@@ -185,7 +193,11 @@ class AppContainer(context: Context) {
                 val id = state.song?.id
                 val spec = state.mediaSpec
                 if (id != null && spec != null && mediaSpecCache.value[id] != spec) {
-                    mediaSpecCache.update { it + (id to spec) }
+                    val updated = mediaSpecCache.value + (id to spec)
+                    mediaSpecCache.value = updated
+                    runCatching {
+                        specCacheFile.writeText(json.encodeToString(updated))
+                    }
                 }
             }
         }

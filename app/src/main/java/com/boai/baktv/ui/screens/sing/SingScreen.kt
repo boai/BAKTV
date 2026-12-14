@@ -2,6 +2,7 @@ package com.boai.baktv.ui.screens.sing
 
 import android.app.Activity
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -42,7 +43,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
@@ -99,7 +102,7 @@ fun SingScreen(
     var controlsVisible by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableIntStateOf(0) }
     var pendingRefocus by remember { mutableStateOf(false) }
-    var revealPending by remember { mutableStateOf(false) }
+    var revealKey by remember { mutableStateOf<Key?>(null) }
     val activity = LocalContext.current as? Activity
     val exo = viewModel.exoPlayer()
     val playFocus = remember { FocusRequester() }
@@ -114,7 +117,7 @@ fun SingScreen(
     }
 
     LaunchedEffect(state.song?.id) {
-        runCatching { playFocus.requestFocus() }
+        runCatching { if (controlsVisible) playFocus.requestFocus() else rootFocus.requestFocus() }
     }
     LaunchedEffect(state.completed) {
         if (state.completed) runCatching { retryFocus.requestFocus() }
@@ -123,13 +126,34 @@ fun SingScreen(
         if (controlsVisible) {
             delay(5_000L)
             controlsVisible = false
-            runCatching { rootFocus.requestFocus() }
         }
     }
     LaunchedEffect(controlsVisible) {
-        if (controlsVisible && pendingRefocus) {
-            pendingRefocus = false
-            runCatching { playFocus.requestFocus() }
+        if (controlsVisible) {
+            if (pendingRefocus) {
+                pendingRefocus = false
+                runCatching { playFocus.requestFocus() }
+            }
+        } else {
+            runCatching { rootFocus.requestFocus() }
+        }
+    }
+    LaunchedEffect(showQueue) {
+        if (!showQueue && state.song != null) {
+            runCatching { if (controlsVisible) playFocus.requestFocus() else rootFocus.requestFocus() }
+        }
+    }
+
+    // 系统返回键统一走 OnBackPressedDispatcher：隐藏时先唤出工具栏，再按才退出演唱页。
+    // 这样在预测式返回设备上返回键不经过按键分发时也能响应。
+    BackHandler {
+        when {
+            showQueue -> showQueue = false
+            !controlsVisible -> {
+                controlsVisible = true
+                pendingRefocus = true
+            }
+            else -> onExit()
         }
     }
 
@@ -143,16 +167,21 @@ fun SingScreen(
                 if (event.type == KeyEventType.KeyDown) {
                     interactionTick += 1
                     if (!controlsVisible) {
+                        // 返回键交给 BackHandler 处理（显示工具栏），其余按键直接唤出工具栏。
+                        if (event.key == Key.Back) return@onPreviewKeyEvent false
                         controlsVisible = true
                         pendingRefocus = true
-                        revealPending = true
+                        revealKey = event.key
                         return@onPreviewKeyEvent true
                     }
                     return@onPreviewKeyEvent false
                 }
-                if (event.type == KeyEventType.KeyUp && revealPending) {
-                    revealPending = false
-                    return@onPreviewKeyEvent true
+                if (event.type == KeyEventType.KeyUp) {
+                    val pending = revealKey
+                    if (pending != null) {
+                        revealKey = null
+                        if (event.key == pending) return@onPreviewKeyEvent true
+                    }
                 }
                 false
             },
@@ -170,11 +199,12 @@ fun SingScreen(
                 TopBar(state)
                 Spacer(Modifier.weight(0.45f))
                 // 视频 Karaoke 通常自带画面歌词，不再叠加“暂无歌词”提示
-                if (state.lyrics.isNotEmpty() || state.song?.kind != MediaKind.VIDEO) {
+                if (state.lyrics.isNotEmpty() || state.plainLyrics.isNotEmpty() || state.song?.kind != MediaKind.VIDEO) {
                     LyricsView(
                         lines = state.lyrics,
                         positionMs = state.positionMs,
                         modifier = Modifier.fillMaxWidth(),
+                        plainLines = state.plainLyrics,
                     )
                 }
                 Spacer(Modifier.weight(0.45f))
@@ -274,6 +304,8 @@ private fun StageBackground(song: Song?, exo: ExoPlayer?) {
                 PlayerView(context).apply {
                     useController = false
                     player = exo
+                    isFocusable = false
+                    isFocusableInTouchMode = false
                 }
             },
             update = { view -> view.player = exo },

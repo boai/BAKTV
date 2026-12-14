@@ -8,6 +8,7 @@ data class LrclibTrack(
     val id: Long? = null,
     val trackName: String = "",
     val artistName: String = "",
+    val duration: Double? = null,
     val syncedLyrics: String? = null,
     val plainLyrics: String? = null,
 )

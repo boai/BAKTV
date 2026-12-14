@@ -17,6 +17,7 @@ import java.nio.file.StandardCopyOption
 
 /**
  * LRCLIB 歌词查询：免密钥、同步歌词优先。
+ * 查询前先清洗 NAS 文件名里的序号/音质标签，按歌名+歌手别名+时长挑选最匹配的版本；
  * 成功结果写入本地 JSON 缓存，离线时复用。
  */
 class LyricsRepository(
@@ -31,9 +32,7 @@ class LyricsRepository(
     private val cache = mutableMapOf<String, String>()
 
     suspend fun fetch(song: Song): String? {
-        val title = song.title
-        val artist = song.artist
-        val key = cacheKey(title, artist)
+        val key = cacheKey(song)
         val cached = withContext(io) {
             mutex.withLock {
                 ensureCacheLoaded()
@@ -42,8 +41,10 @@ class LyricsRepository(
         }
         if (!cached.isNullOrBlank()) return cached
 
-        val result = runCatching { fetchById(song.lrclibId) }.getOrNull()
-            ?: runCatching { search(title, artist) }.getOrNull()
+        val result = runCatching { fetchById(song.lrclibId) }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: runCatching { searchBest(song.title, song.artist, song.durationSec) }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
         if (!result.isNullOrBlank()) {
             withContext(io) {
                 mutex.withLock {
@@ -55,15 +56,42 @@ class LyricsRepository(
         return result
     }
 
-    suspend fun search(title: String, artist: String): String? = withContext(io) {
-        val url = buildString {
-            append("https://lrclib.net/api/search?track_name=")
-            append(encode(title))
+    suspend fun search(title: String, artist: String): String? = searchBest(title, artist, null)
+
+    private suspend fun searchBest(title: String, artist: String, durationSec: Int?): String? =
+        withContext(io) {
+            var plainFallback: String? = null
+            for ((qTitle, qArtist) in LyricsQuery.queries(title, artist)) {
+                val tracks = requestTracks(searchUrl(qTitle, qArtist)) ?: continue
+                val picked = LyricsMatcher.pick(tracks, qTitle, qArtist.orEmpty(), durationSec) ?: continue
+                if (LrcParser.parse(picked).isNotEmpty()) return@withContext picked
+                if (plainFallback == null) plainFallback = picked
+            }
+            if (plainFallback == null) {
+                val fallbackText = listOfNotNull(
+                    LyricsQuery.cleanTitle(title),
+                    LyricsQuery.primaryArtist(artist),
+                ).filter { it.isNotBlank() }.joinToString(" ")
+                if (fallbackText.isNotBlank()) {
+                    val tracks = requestTracks(
+                        "https://lrclib.net/api/search?q=${encode(fallbackText)}",
+                    )
+                    if (tracks != null) {
+                        val picked = LyricsMatcher.pick(tracks, title, artist, durationSec)
+                        if (picked != null) return@withContext picked
+                    }
+                }
+            }
+            plainFallback
+        }
+
+    private fun searchUrl(title: String, artist: String?): String = buildString {
+        append("https://lrclib.net/api/search?track_name=")
+        append(encode(title))
+        if (!artist.isNullOrBlank()) {
             append("&artist_name=")
             append(encode(artist))
         }
-        val tracks = requestTracks(url) ?: return@withContext null
-        LyricsMatcher.pick(tracks, title, artist)
     }
 
     private suspend fun fetchById(id: Long?): String? {
@@ -78,7 +106,8 @@ class LyricsRepository(
                 val text = response.body?.string() ?: return@withContext null
                 val track = runCatching { json.decodeFromString<LrclibTrack>(text) }.getOrNull()
                     ?: return@withContext null
-                track.syncedLyrics ?: track.plainLyrics
+                track.syncedLyrics?.takeIf { it.isNotBlank() }
+                    ?: track.plainLyrics?.takeIf { it.isNotBlank() }
             }
         }
     }
@@ -124,8 +153,11 @@ class LyricsRepository(
         }
     }
 
-    private fun cacheKey(title: String, artist: String): String =
-        "${title.trim().lowercase()}|${artist.trim().lowercase()}"
+    private fun cacheKey(song: Song): String {
+        val title = LyricsQuery.cleanTitle(song.title).trim().lowercase()
+        val artist = LyricsQuery.cleanArtist(song.artist).trim().lowercase()
+        return "$title|$artist|${song.durationSec ?: 0}"
+    }
 
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 

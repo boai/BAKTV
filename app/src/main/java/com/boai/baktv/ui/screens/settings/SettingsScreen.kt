@@ -191,6 +191,7 @@ private fun NasSection(
     val nas = state.nasStatus
     val statusText = when {
         nas.scanning -> "正在扫描：${nas.directories} 个目录，已发现 ${nas.found} 首"
+        nas.probing -> "已识别 ${nas.found} 首 · 正在读取歌曲时长 ${nas.probeDone}/${nas.probeTotal}"
         nas.error != null -> "扫描失败：${nas.error}"
         nas.found > 0 -> "已识别 ${nas.found} 首" + (nas.scannedAt?.take(16)?.replace("T", " ")?.let { " · $it" } ?: "")
         state.nasConfig.configured -> "已配置 ${state.nasConfig.displayHost()}，尚未扫描"

@@ -36,6 +36,17 @@ class KtvFileNameTest {
     }
 
     @Test
+    fun `去掉四位序号与十倍音质标签`() {
+        val parsed = KtvFileName.parse("0217.邓寓君(等什么君)-辞九门回忆【十倍音质】.mp3")
+        assertEquals("邓寓君(等什么君)", parsed.artist)
+        assertEquals("辞九门回忆", parsed.title)
+
+        val spaced = KtvFileName.parse("0061.告五人 - 带我去找夜生活【十倍音质】.mp3")
+        assertEquals("告五人", spaced.artist)
+        assertEquals("带我去找夜生活", spaced.title)
+    }
+
+    @Test
     fun `解析歌手与歌名`() {
         assertEquals("晴天", KtvFileName.parse("周杰伦 - 晴天 - 伴奏.mkv").title)
         assertEquals("周杰伦", KtvFileName.parse("周杰伦 - 晴天 - 伴奏.mkv").artist)

@@ -1,46 +1,72 @@
 package com.boai.baktv.data.lyrics
 
+import kotlin.math.abs
+
 /**
- * 从 LRCLIB 搜索结果中挑最匹配的一条：同步歌词优先，歌名/歌手精确匹配加分。
+ * 从 LRCLIB 搜索结果中挑最匹配的一条：同步歌词优先，歌名/歌手别名与时长越接近越优先。
  */
 object LyricsMatcher {
 
-    fun pick(tracks: List<LrclibTrack>, title: String, artist: String): String? {
+    fun pick(
+        tracks: List<LrclibTrack>,
+        title: String,
+        artist: String,
+        expectedDurationSec: Int? = null,
+    ): String? {
         if (tracks.isEmpty()) return null
-        val wantedTitle = normalize(title)
-        val wantedArtist = normalize(artist)
+        val wantedTitle = LyricsQuery.normalize(LyricsQuery.cleanTitle(title))
+        val wantedCore = LyricsQuery.normalize(LyricsQuery.coreTitle(title))
+        val wantedArtists = LyricsQuery.artistTokens(artist)
+        val expected = expectedDurationSec?.takeIf { it > 0 }
 
-        val best = tracks.map { track ->
-            val trackTitle = normalize(track.trackName)
-            val trackArtist = normalize(track.artistName)
-            var score = 0
-            if (wantedTitle.isNotEmpty()) {
+        var best: LrclibTrack? = null
+        var bestScore = Int.MIN_VALUE
+        for (track in tracks) {
+            val trackTitle = LyricsQuery.normalize(track.trackName)
+            val titleScore = when {
+                trackTitle.isEmpty() -> 0
+                trackTitle == wantedTitle -> 100
+                wantedCore.isNotEmpty() && trackTitle == wantedCore -> 92
+                wantedTitle.isNotEmpty() &&
+                    (trackTitle.contains(wantedTitle) || wantedTitle.contains(trackTitle)) -> 55
+                wantedCore.isNotEmpty() &&
+                    (trackTitle.contains(wantedCore) || wantedCore.contains(trackTitle)) -> 48
+                else -> 0
+            }
+            if (titleScore <= 0) continue
+
+            var score = titleScore
+            if (wantedArtists.isNotEmpty()) {
+                val trackArtists = LyricsQuery.artistTokens(track.artistName)
+                if (wantedArtists.intersect(trackArtists).isNotEmpty()) {
+                    score += if (
+                        trackArtists.containsAll(wantedArtists) || wantedArtists.containsAll(trackArtists)
+                    ) {
+                        40
+                    } else {
+                        25
+                    }
+                }
+            }
+            val actualDuration = track.duration?.takeIf { it > 0.0 }
+            if (expected != null && actualDuration != null) {
+                val diff = abs(actualDuration - expected)
                 score += when {
-                    trackTitle == wantedTitle -> 100
-                    trackTitle.contains(wantedTitle) || wantedTitle.contains(trackTitle) -> 50
+                    diff <= 1.5 -> 80
+                    diff <= 3.0 -> 55
+                    diff <= 5.0 -> 35
+                    diff <= 10.0 -> 15
                     else -> 0
                 }
             }
-            if (wantedArtist.isNotEmpty()) {
-                score += when {
-                    trackArtist == wantedArtist -> 40
-                    trackArtist.contains(wantedArtist) || wantedArtist.contains(trackArtist) -> 20
-                    else -> 0
-                }
+            if (!track.syncedLyrics.isNullOrBlank()) score += 12
+            if (score > bestScore) {
+                bestScore = score
+                best = track
             }
-            if (track.syncedLyrics != null) score += 10
-            track to score
-        }.maxByOrNull { it.second } ?: return null
-
-        // 歌名/歌手都没有任何匹配时，宁可不显示歌词，也不显示无关歌词
-        val hasTitleOrArtistMatch = best.second >= 20
-        return if (hasTitleOrArtistMatch) {
-            best.first.syncedLyrics ?: best.first.plainLyrics
-        } else {
-            null
         }
+        val picked = best ?: return null
+        return picked.syncedLyrics?.takeIf { it.isNotBlank() }
+            ?: picked.plainLyrics?.takeIf { it.isNotBlank() }
     }
-
-    private fun normalize(text: String): String =
-        text.lowercase().replace(Regex("[\\s\\p{Punct}，。！？、；：（）《》“”‘’·—…]+"), "")
 }

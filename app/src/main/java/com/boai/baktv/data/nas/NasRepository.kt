@@ -2,18 +2,23 @@ package com.boai.baktv.data.nas
 
 import com.boai.baktv.data.local.LocalMediaFormats
 import com.boai.baktv.data.model.LicenseInfo
+import com.boai.baktv.data.model.MediaSpec
 import com.boai.baktv.data.model.Song
 import com.boai.baktv.data.model.SongSource
 import com.boai.baktv.data.settings.NasSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -27,6 +32,7 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.ArrayDeque
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 @Serializable
@@ -42,6 +48,9 @@ data class NasStatus(
     val found: Int = 0,
     val scannedAt: String? = null,
     val error: String? = null,
+    val probing: Boolean = false,
+    val probeDone: Int = 0,
+    val probeTotal: Int = 0,
 )
 
 /**
@@ -56,6 +65,7 @@ class NasRepository(
     private val indexFile: File,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val sftp: SftpNasClient? = null,
+    private val scope: CoroutineScope? = null,
 ) {
 
     private val _songs = MutableStateFlow<List<Song>>(emptyList())
@@ -66,9 +76,12 @@ class NasRepository(
 
     private val mutex = Mutex()
     private val scanToken = AtomicLong(0)
+    private val backfillGeneration = AtomicLong(0)
+    @Volatile
+    private var backfillJob: Job? = null
     @Volatile
     private var config: NasConfig = NasConfig()
-    private val lyricsCache = mutableMapOf<String, String>()
+    private val lyricsCache = ConcurrentHashMap<String, String>()
 
     suspend fun load() = withContext(io) {
         mutex.withLock {
@@ -85,6 +98,8 @@ class NasRepository(
                     found = index.songs.size,
                     scannedAt = index.scannedAt,
                 )
+                // 自动扫描开启时由随后的 scan() 统一触发时长补全，避免两条链路同时读取 NAS。
+                if (!config.autoScan) launchDurationBackfill()
             }
         }
     }
@@ -137,8 +152,11 @@ class NasRepository(
     }
 
     suspend fun saveConfig(target: NasConfig) = withContext(io) {
-        // 切换目录时让正在进行的旧扫描尽快退出，避免先扫完旧目录才轮到新目录。
+        // 切换目录时让正在进行的旧扫描/时长补全尽快退出，避免先处理完旧目录才轮到新目录。
         scanToken.incrementAndGet()
+        backfillJob?.cancel()
+        backfillJob = null
+        backfillGeneration.incrementAndGet()
         settings.setNasConfig(target)
         config = target
     }
@@ -149,6 +167,9 @@ class NasRepository(
             _status.value = NasStatus(error = "还没有配置 NAS 地址")
             return@withContext Result.failure(IllegalArgumentException("还没有配置 NAS 地址"))
         }
+        backfillJob?.cancel()
+        backfillJob = null
+        backfillGeneration.incrementAndGet()
         mutex.withLock {
             val token = scanToken.incrementAndGet()
             config = cfg
@@ -198,7 +219,7 @@ class NasRepository(
                                 id = id,
                                 title = parsed.title,
                                 artist = parsed.artist,
-                                durationSec = null,
+                                durationSec = previous[id]?.durationSec,
                                 kind = LocalMediaFormats.kindFor(entry.name),
                                 mediaUrl = entry.url,
                                 lrcUrl = lrc?.url,
@@ -207,6 +228,7 @@ class NasRepository(
                                 remotePath = entry.url,
                                 tags = listOf("NAS"),
                                 license = LicenseInfo("个人 NAS 曲库"),
+                                spec = previous[id]?.spec,
                             )
                         }
                     }
@@ -226,13 +248,121 @@ class NasRepository(
                     found = ordered.size,
                     scannedAt = now,
                 )
+                launchDurationBackfill()
                 Result.success(ordered.size)
             } catch (e: CancellationException) {
                 _status.value = _status.value.copy(scanning = false)
                 throw e
             } catch (e: Exception) {
                 _status.value = _status.value.copy(scanning = false, error = e.message ?: "扫描失败")
+                launchDurationBackfill()
                 Result.failure(e)
+            }
+        }
+    }
+
+    /**
+     * 扫描后只读文件头补全 NAS 歌曲的时长与基础规格（FLAC/MP3/MP4/WAV），
+     * 分批持久化到索引；已有时长/规格的歌曲不会重复读取。
+     */
+    private fun launchDurationBackfill() {
+        val hostScope = scope ?: return
+        val client = sftp ?: return
+        val cfg = config
+        if (!cfg.isSftp || !cfg.configured) return
+        val pending = _songs.value.count { it.durationSec == null && !it.mediaUrl.isNullOrBlank() }
+        if (pending == 0) return
+        backfillJob?.cancel()
+        val token = scanToken.get()
+        val gen = backfillGeneration.incrementAndGet()
+        backfillJob = hostScope.launch(io) { backfillDurations(cfg, client, token, gen) }
+    }
+
+    private suspend fun backfillDurations(
+        cfg: NasConfig,
+        client: SftpNasClient,
+        token: Long,
+        gen: Long,
+    ) {
+        val pending = _songs.value.filter { it.durationSec == null && !it.mediaUrl.isNullOrBlank() }
+        if (pending.isEmpty()) return
+        val total = pending.size
+        var done = 0
+        var lastPersist = 0
+        val updates = LinkedHashMap<String, ProbedMedia>()
+        var latestStatus = 0
+
+        fun stillValid(): Boolean = scanToken.get() == token && backfillGeneration.get() == gen
+
+        fun flush(force: Boolean) {
+            if (!stillValid()) return
+            if (updates.isNotEmpty()) {
+                val batch = updates.toMap()
+                updates.clear()
+                val current = _songs.value
+                val merged = current.map { song ->
+                    val probed = batch[song.id] ?: return@map song
+                    val duration = song.durationSec ?: probed.durationSec
+                    val spec = song.spec ?: probed.spec
+                    if (duration == song.durationSec && spec == song.spec) song
+                    else song.copy(durationSec = duration, spec = spec)
+                }
+                _songs.value = merged
+                if (force || done - lastPersist >= PERSIST_EVERY) {
+                    lastPersist = done
+                    writeIndex(NasIndex(cfg.baseUrl, Instant.now().toString(), merged))
+                }
+            }
+        }
+
+        try {
+            _status.update { it.copy(probing = true, probeDone = 0, probeTotal = total) }
+            client.withReader(cfg) { reader ->
+                for (song in pending) {
+                    currentCoroutineContext().ensureActive()
+                    if (!stillValid()) return@withReader
+                    val url = song.mediaUrl ?: continue
+                    val fileName = SftpLocation.parse(url)?.second?.substringAfterLast('/')
+                        ?: url.substringAfterLast('/')
+                    val ext = fileName.substringAfterLast('.', "").lowercase()
+                    val fileSize = when (ext) {
+                        "mp3", "mp4", "mov", "m4a" -> reader.size(url) ?: 0L
+                        else -> 0L
+                    }
+                    val rangeReader = ByteRangeReader { offset, length -> reader.read(url, offset, length) }
+                    val probed = MediaHeaderProbe.probe(fileName, fileSize, rangeReader)
+                    if (probed != null) updates[song.id] = probed
+                    done += 1
+                    if (done % BATCH_SIZE == 0) {
+                        if (!stillValid()) return@withReader
+                        flush(force = false)
+                        _status.update { it.copy(probing = true, probeDone = done, probeTotal = total) }
+                        latestStatus = done
+                    }
+                }
+            }
+            if (stillValid()) {
+                flush(force = true)
+                _status.update {
+                    it.copy(
+                        probing = false,
+                        probeDone = maxOf(latestStatus, total),
+                        probeTotal = total,
+                    )
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            flush(force = true)
+            if (stillValid()) {
+                _status.update { it.copy(probing = false, probeDone = done, probeTotal = total) }
+            }
+        } finally {
+            if (stillValid() && _status.value.probing) {
+                // 兜底：例如 withReader 返回时仍有未清状态
+                flush(force = true)
+                _status.update { it.copy(probing = false) }
             }
         }
     }
@@ -241,11 +371,11 @@ class NasRepository(
         val url = song.lrcUrl ?: return null
         lyricsCache[song.id]?.let { return it }
         val current = config
-        val text = if (current.isSftp) {
+        val text = (if (current.isSftp) {
             sftp?.readText(current, url)
         } else {
             dav.getText(current, url)
-        } ?: return null
+        })?.takeIf { it.isNotBlank() } ?: return null
         lyricsCache[song.id] = text
         return text
     }
@@ -271,6 +401,9 @@ class NasRepository(
 
     fun clear() {
         scanToken.incrementAndGet()
+        backfillJob?.cancel()
+        backfillJob = null
+        backfillGeneration.incrementAndGet()
         _songs.value = emptyList()
         _status.value = NasStatus()
         runCatching { indexFile.delete() }
@@ -316,6 +449,8 @@ class NasRepository(
     companion object {
         private const val MAX_DIRECTORIES = 4000
         private const val MAX_SONGS = 30000
+        private const val BATCH_SIZE = 150
+        private const val PERSIST_EVERY = 600
         private val IGNORED_DIRS = setOf(
             "@eadir", "#recycle", "#snapshot", "system volume information", "lost+found",
             "thumbnails", ".ds_store", "node_modules", "#recyclebin",

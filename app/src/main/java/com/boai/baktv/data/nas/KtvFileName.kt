@@ -15,15 +15,17 @@ import com.boai.baktv.data.local.ParsedName
 object KtvFileName {
 
     private val bracketNoise = Regex(
-        """[\[【(（]\s*(?:KTV|ktv|MV|mv|高清|1080P|1080p|720P|4K|超清|原唱|伴唱|伴奏|纯伴奏|立体声|双音轨|国语|粤语|经典|怀旧|现场版?)[^\]】)）]*[\]】)）]""",
+        """[\[【(（]\s*(?:KTV|MV|高清|1080P|720P|4K|超清|原唱|伴唱|伴奏|纯伴奏|立体声|双音轨|国语|粤语|经典|怀旧|现场版?|十倍音质|无损|高音质|高品质|发烧|母带|3D环绕|环绕声|Hi-?Res|DSD|24bit|32bit|FLAC|WAV|APE|MP3|完整版|卡拉OK|官方版|自制KTV|导唱)[^\]】)）]*[\]】)）]""",
+        RegexOption.IGNORE_CASE,
     )
     private val tailNoise = Regex(
-        """[\s._-]+(?:KTV|ktv|MV|高清|1080P|1080p|720P|4K|原唱|伴唱|伴奏|纯伴奏|国语|粤语|双音轨|经典|怀旧|现场版?)$""",
+        """[\s._-]+(?:KTV|MV|高清|1080P|720P|4K|原唱|伴唱|伴奏|纯伴奏|国语|粤语|双音轨|经典|怀旧|现场版?|十倍音质|无损|高音质|Hi-?Res|DSD|完整版|卡拉OK)$""",
+        RegexOption.IGNORE_CASE,
     )
 
     fun clean(fileName: String): String {
         var value = fileName.substringBeforeLast('.', fileName)
-        value = value.replace(Regex("""^\s*\d{1,3}[\s._-]+"""), "")
+        value = value.replace(Regex("""^\s*\d{1,4}[\s._-]+"""), "")
         value = value.replace(bracketNoise, " ")
         value = value.replace(Regex("""\s+"""), " ").trim()
         // 只剥掉尾部的 1~2 个标记，避免误伤 "伴娘" 之类的歌名。

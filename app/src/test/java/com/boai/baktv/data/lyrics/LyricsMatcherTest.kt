@@ -27,5 +27,48 @@ class LyricsMatcherTest {
     fun `歌名歌手都不匹配时不返回无关歌词`() {
         val tracks = listOf(LrclibTrack(trackName = "别的歌", artistName = "别人", syncedLyrics = "[00:01.00]x"))
         assertNull(LyricsMatcher.pick(tracks, "送别", "韩红"))
+        val sameArtistDifferentSong = listOf(
+            LrclibTrack(trackName = "别的歌", artistName = "韩红", syncedLyrics = "[00:01.00]x"),
+        )
+        assertNull(LyricsMatcher.pick(sameArtistDifferentSong, "送别", "韩红"))
+    }
+
+    @Test
+    fun `歌手别名顺序不同也能匹配`() {
+        val tracks = listOf(
+            LrclibTrack(
+                trackName = "辞九门回忆",
+                artistName = "等什么君(邓寓君)",
+                syncedLyrics = "[00:01.00]一曲定重楼",
+            ),
+        )
+        val picked = LyricsMatcher.pick(tracks, "辞九门回忆【十倍音质】", "0217.邓寓君(等什么君)", 240)
+        assertEquals("[00:01.00]一曲定重楼", picked)
+    }
+
+    @Test
+    fun `同时长更接近的版本优先`() {
+        val tracks = listOf(
+            LrclibTrack(
+                trackName = "辞九门回忆",
+                artistName = "邓寓君(等什么君)",
+                duration = 245.0,
+                syncedLyrics = "[00:10.00]慢版本",
+            ),
+            LrclibTrack(
+                trackName = "辞九门回忆",
+                artistName = "邓寓君(等什么君)",
+                duration = 211.0,
+                syncedLyrics = "[00:10.00]短版本",
+            ),
+        )
+        assertEquals(
+            "[00:10.00]短版本",
+            LyricsMatcher.pick(tracks, "辞九门回忆", "邓寓君(等什么君)", 211),
+        )
+        assertEquals(
+            "[00:10.00]慢版本",
+            LyricsMatcher.pick(tracks, "辞九门回忆", "邓寓君(等什么君)", 245),
+        )
     }
 }

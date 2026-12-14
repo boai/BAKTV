@@ -1,7 +1,7 @@
 package com.boai.baktv.playback
 
 import com.boai.baktv.data.catalog.SongLookup
-import com.boai.baktv.data.lyrics.LrcLine
+import com.boai.baktv.data.lyrics.Lyrics
 import com.boai.baktv.data.model.MediaKind
 import com.boai.baktv.data.model.Song
 import com.boai.baktv.data.model.SongSource
@@ -133,16 +133,16 @@ class PlayerControllerTest {
     }
 
     private class FakeLyrics : LyricsProvider {
-        override suspend fun lyricsFor(song: Song): List<LrcLine> = emptyList()
+        override suspend fun lyricsFor(song: Song): Lyrics = Lyrics()
     }
 
     private class SuspendingLyrics : LyricsProvider {
         var calls = 0
         val gate = CompletableDeferred<Unit>()
-        override suspend fun lyricsFor(song: Song): List<LrcLine> {
+        override suspend fun lyricsFor(song: Song): Lyrics {
             calls += 1
             gate.await()
-            return emptyList()
+            return Lyrics()
         }
     }
 

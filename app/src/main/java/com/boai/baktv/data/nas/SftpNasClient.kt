@@ -82,6 +82,40 @@ class SftpNasClient(
         }
     }
 
+    /** 复用同一条 SFTP 连接按偏移读取文件片段（扫描时补全时长/规格，避免为每个文件重新握手）。 */
+    class FileReader internal constructor(private val channel: ChannelSftp) {
+        fun read(fileUrl: String, offset: Long, length: Int): ByteArray? {
+            if (offset < 0L || length <= 0) return null
+            val (_, path) = SftpLocation.parse(fileUrl) ?: return null
+            return runCatching {
+                channel.get(path, null, offset).use { stream -> readUpTo(stream, length) }
+            }.getOrNull()
+        }
+
+        fun size(fileUrl: String): Long? {
+            val (_, path) = SftpLocation.parse(fileUrl) ?: return null
+            return runCatching { channel.lstat(path).size }.getOrNull()
+        }
+    }
+
+    suspend fun <T> withReader(config: NasConfig, block: suspend (FileReader) -> T): T = withContext(io) {
+        val (host, _) = SftpLocation.parse(config.baseUrl)
+            ?: throw IllegalArgumentException("无效的 NAS 地址：${config.baseUrl}")
+        val session = newSession(config, host)
+        try {
+            session.connect(timeoutMs)
+            val channel = session.openChannel("sftp") as ChannelSftp
+            channel.connect(timeoutMs)
+            try {
+                block(FileReader(channel))
+            } finally {
+                runCatching { channel.disconnect() }
+            }
+        } finally {
+            runCatching { session.disconnect() }
+        }
+    }
+
     private fun <T> withChannel(config: NasConfig, host: String, block: (ChannelSftp) -> T): T {
         val session = newSession(config, host)
         try {
@@ -132,4 +166,15 @@ class SftpNasClient(
         val utf8 = String(bytes, Charsets.UTF_8)
         return if (utf8.contains('�')) String(bytes, charset("GBK")) else utf8
     }
+}
+
+private fun readUpTo(stream: InputStream, length: Int): ByteArray {
+    val buffer = ByteArray(length)
+    var total = 0
+    while (total < length) {
+        val read = stream.read(buffer, total, length - total)
+        if (read < 0) break
+        total += read
+    }
+    return if (total == length) buffer else buffer.copyOf(total)
 }

@@ -30,8 +30,32 @@ fun LyricsView(
     lines: List<LrcLine>,
     positionMs: Long,
     modifier: Modifier = Modifier,
+    plainLines: List<String> = emptyList(),
 ) {
     if (lines.isEmpty()) {
+        if (plainLines.isNotEmpty()) {
+            Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+                plainLines.take(10).forEach { line ->
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White.copy(alpha = 0.86f),
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
+                if (plainLines.size > 10) {
+                    Text(
+                        text = "……",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = BaktvTextSecondary,
+                    )
+                }
+            }
+            return
+        }
         Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = "纯音乐 / 暂无歌词",
