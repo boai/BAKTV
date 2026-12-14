@@ -26,7 +26,11 @@ object KtvFileName {
     fun clean(fileName: String): String {
         var value = fileName.substringBeforeLast('.', fileName)
         value = value.replace(Regex("""^\s*\d{1,4}[\s._-]+"""), "")
+        // 500 首合集里的「0685歌手-歌名」「03【专题】歌手-歌名」补丁序号
+        value = value.replace(Regex("""^\s*0\d{3}(?=\D)"""), "")
+        value = value.replace(Regex("""^\s*\d{1,2}(?=[【\[])"""), "")
         value = value.replace(bracketNoise, " ")
+        value = value.replace(Regex("""^(?:[【\[][^】\]]*[】\]])+\s*"""), "")
         value = value.replace(Regex("""\s+"""), " ").trim()
         // 只剥掉尾部的 1~2 个标记，避免误伤 "伴娘" 之类的歌名。
         repeat(2) { value = value.replace(tailNoise, "").trim() }

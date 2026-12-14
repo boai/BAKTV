@@ -42,7 +42,6 @@ import com.boai.baktv.data.model.Song
 import com.boai.baktv.data.remote.RemoteServiceState
 import com.boai.baktv.ui.components.FocusableButton
 import com.boai.baktv.ui.components.QrPanel
-import com.boai.baktv.ui.components.QrPanel
 import com.boai.baktv.ui.theme.BaktvBackground
 import com.boai.baktv.ui.theme.BaktvGold
 import com.boai.baktv.ui.theme.BaktvSurface
@@ -52,6 +51,10 @@ import com.boai.baktv.ui.theme.NeonCyan
 import com.boai.baktv.ui.theme.NeonMagenta
 import com.boai.baktv.util.QrCode
 import kotlinx.coroutines.delay
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /** 设置：NAS 配置、曲库更新、本地导入/上传服务、默认播放模式、关于。 */
 @Composable
@@ -63,6 +66,7 @@ fun SettingsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val refreshFocus = remember { FocusRequester() }
     var confirmClear by remember { mutableStateOf(false) }
+    var confirmClearNas by remember { mutableStateOf(false) }
     var showNasConfig by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -92,6 +96,12 @@ fun SettingsScreen(
         if (confirmClear) {
             delay(3_000L)
             confirmClear = false
+        }
+    }
+    LaunchedEffect(confirmClearNas) {
+        if (confirmClearNas) {
+            delay(3_000L)
+            confirmClearNas = false
         }
     }
 
@@ -132,7 +142,15 @@ fun SettingsScreen(
                     onOpenRemote = onOpenRemote,
                     onScan = viewModel::scanNas,
                     onToggleAuto = viewModel::toggleNasAutoScan,
-                    onClear = viewModel::clearNas,
+                    clearArmed = confirmClearNas,
+                    onClear = {
+                        if (confirmClearNas) {
+                            viewModel.clearNas()
+                            confirmClearNas = false
+                        } else {
+                            confirmClearNas = true
+                        }
+                    },
                 )
             }
             item("remote") {
@@ -185,6 +203,7 @@ private fun NasSection(
     onOpenRemote: () -> Unit,
     onScan: () -> Unit,
     onToggleAuto: () -> Unit,
+    clearArmed: Boolean,
     onClear: () -> Unit,
 ) {
     SectionTitle("NAS 曲库")
@@ -193,7 +212,7 @@ private fun NasSection(
         nas.scanning -> "正在扫描：${nas.directories} 个目录，已发现 ${nas.found} 首"
         nas.probing -> "已识别 ${nas.found} 首 · 正在读取歌曲时长 ${nas.probeDone}/${nas.probeTotal}"
         nas.error != null -> "扫描失败：${nas.error}"
-        nas.found > 0 -> "已识别 ${nas.found} 首" + (nas.scannedAt?.take(16)?.replace("T", " ")?.let { " · $it" } ?: "")
+        nas.found > 0 -> "已识别 ${nas.found} 首" + (formatScanTime(nas.scannedAt)?.let { " · $it" } ?: "")
         state.nasConfig.configured -> "已配置 ${state.nasConfig.displayHost()}，尚未扫描"
         else -> "未配置。点下面「配置 NAS」用遥控器填写，或「手机扫码配置」在手机上填。"
     }
@@ -211,12 +230,19 @@ private fun NasSection(
             onClick = onScan,
             enabled = state.nasConfig.configured && !nas.scanning,
         )
+    }
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         FocusableButton(
             label = "自动扫描：${if (state.nasConfig.autoScan) "开" else "关"}",
             onClick = onToggleAuto,
             enabled = state.nasConfig.configured,
         )
-        FocusableButton("清除 NAS", onClear, enabled = state.nasConfig.configured)
+        FocusableButton(
+            label = if (clearArmed) "再按一次清除 NAS" else "清除 NAS",
+            onClick = onClear,
+            enabled = state.nasConfig.configured,
+        )
     }
     Spacer(Modifier.height(6.dp))
     Text(
@@ -288,7 +314,7 @@ private fun CatalogSection(
             status.updatedAt?.take(10)?.let { append(" · ").append(it) }
             append(" · ").append(status.count).append(" 首")
         }
-        else -> "尚未获取在线曲库（内置曲库可正常使用）"
+        else -> "尚未获取在线曲库"
     }
     Text(statusText, style = MaterialTheme.typography.bodyMedium, color = if (status.error != null) BaktvGold else BaktvTextSecondary)
     Spacer(Modifier.height(8.dp))
@@ -464,7 +490,7 @@ private fun PlaySection(state: SettingsUiState, onToggleDefaultMelody: () -> Uni
     )
     Spacer(Modifier.height(6.dp))
     Text(
-        text = "内置曲目可在演唱页随时切换；在线/本地媒体没有独立伴唱轨。",
+        text = "演唱页可随时切换原唱/伴唱：多音轨 MV 切换音轨，单音轨 MV/音频做中置人声消音。",
         style = MaterialTheme.typography.bodySmall,
         color = BaktvTextSecondary,
     )
@@ -476,7 +502,7 @@ private fun AboutSection() {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("BAKTV 2.0.0 · 电视 + 手机 + NAS 点歌", style = MaterialTheme.typography.bodyMedium, color = BaktvTextPrimary)
         Text(
-            "内置曲目均为公有领域/传统作品；在线曲库仅收录 PD / CC0 / CC BY / CC BY-SA，并展示来源与许可。",
+            "在线曲库仅收录 PD / CC0 / CC BY / CC BY-SA，并展示来源与许可。",
             style = MaterialTheme.typography.bodySmall,
             color = BaktvTextSecondary,
         )
@@ -513,4 +539,15 @@ private fun formatBytes(bytes: Long): String = when {
     bytes >= 1024L * 1024L -> "%.1f MB".format(bytes.toDouble() / (1024.0 * 1024.0))
     bytes >= 1024L -> "%.0f KB".format(bytes.toDouble() / 1024.0)
     else -> "$bytes B"
+}
+
+private val scanTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+
+private fun formatScanTime(iso: String?): String? {
+    if (iso.isNullOrBlank()) return null
+    return runCatching {
+        LocalDateTime.ofInstant(Instant.parse(iso), ZoneId.systemDefault()).format(scanTimeFormatter)
+    }.getOrElse {
+        iso.take(16).replace("T", " ")
+    }
 }

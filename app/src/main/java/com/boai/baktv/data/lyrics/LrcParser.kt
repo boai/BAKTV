@@ -21,7 +21,7 @@ object LrcParser {
             val matches = timeTag.findAll(raw).toList()
             if (matches.isEmpty()) return@forEach
             val text = raw.replace(timeTag, "").trim()
-            if (text.isEmpty()) return@forEach
+            if (text.isEmpty() || isNoiseLine(text)) return@forEach
 
             matches.forEach { match ->
                 val minutes = match.groupValues[1].toLongOrNull() ?: 0L
@@ -38,6 +38,28 @@ object LrcParser {
             }
         }
         return result.sortedBy { it.startMs }
+    }
+
+    /** 去掉版权提示/引流等噪声行，保留其余 LRC 文本（写回 NAS 前清洗用）。 */
+    fun stripNoiseLines(lrc: String): String {
+        if (lrc.isBlank()) return lrc
+        val kept = lrc.lineSequence().filterNot { line ->
+            val text = line.replace(timeTag, "").trim()
+            text.isNotEmpty() && isNoiseLine(text)
+        }.toList()
+        return kept.joinToString("\n")
+    }
+
+    /** 过滤酷狗等平台歌词末尾的版权提示/引流噪声行。 */
+    fun isNoiseLine(text: String): Boolean {
+        val value = text.trim()
+        if (value.isEmpty()) return true
+        if (value.contains("未经") &&
+            (value.contains("不得翻唱") || value.contains("不得使用") || value.contains("禁止翻唱") ||
+                value.contains("不得用于"))
+        ) return true
+        if (value.startsWith("本歌曲来自") || value.startsWith("歌曲来自")) return true
+        return false
     }
 
     /**

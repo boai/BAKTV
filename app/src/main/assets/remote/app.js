@@ -87,6 +87,14 @@
     list.innerHTML = html;
   }
 
+  function localTime(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso).substring(0, 16).replace("T", " ");
+    function p(v) { return (v < 10 ? "0" : "") + v; }
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+
   function renderNasStatus() {
     if (!state) return;
     var n = state.nas || {};
@@ -96,7 +104,7 @@
     } else if (n.error) {
       text = "扫描失败：<b>" + esc(n.error) + "</b>";
     } else if (n.found) {
-      text = "NAS 曲库 <b>" + n.found + "</b> 首" + (n.scannedAt ? " · 上次扫描 " + esc(n.scannedAt.substring(0, 16).replace("T", " ")) : "");
+      text = "NAS 曲库 <b>" + n.found + "</b> 首" + (n.scannedAt ? " · 上次扫描 " + esc(localTime(n.scannedAt)) : "");
     } else {
       text = "未配置 NAS。填局域网 NAS 地址并点「浏览文件夹」选择目录后保存即可扫描。";
     }

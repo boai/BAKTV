@@ -90,7 +90,11 @@ fun NasConfigDialog(
 
     LaunchedEffect(Unit) { runCatching { keyboardFocus.requestFocus() } }
     LaunchedEffect(picker != null) {
-        if (picker != null) runCatching { pickerFocus.requestFocus() }
+        if (picker != null) {
+            runCatching { pickerFocus.requestFocus() }
+        } else {
+            runCatching { keyboardFocus.requestFocus() }
+        }
     }
     LaunchedEffect(picker?.currentPath) {
         val target = picker ?: return@LaunchedEffect
@@ -139,7 +143,10 @@ fun NasConfigDialog(
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            // 文件夹选择时按返回键回到配置表单，而不是直接关闭整个配置弹窗。
+            if (picker != null) picker = null else onDismiss()
+        },
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
     ) {
         Box(

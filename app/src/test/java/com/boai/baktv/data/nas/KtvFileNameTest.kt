@@ -44,6 +44,14 @@ class KtvFileNameTest {
         val spaced = KtvFileName.parse("0061.告五人 - 带我去找夜生活【十倍音质】.mp3")
         assertEquals("告五人", spaced.artist)
         assertEquals("带我去找夜生活", spaced.title)
+
+        val compact = KtvFileName.parse("0685魏佳艺-掌心之中DJ沈念舞动版【十倍音质】.mp3")
+        assertEquals("魏佳艺", compact.artist)
+        assertEquals("掌心之中DJ沈念舞动版", compact.title)
+
+        val topic = KtvFileName.parse("03【父亲节专辑】迪克牛仔&弦子-老爹.mp3")
+        assertEquals("迪克牛仔&弦子", topic.artist)
+        assertEquals("老爹", topic.title)
     }
 
     @Test

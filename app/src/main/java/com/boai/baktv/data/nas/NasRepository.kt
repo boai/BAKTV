@@ -82,6 +82,8 @@ class NasRepository(
     private var backfillJob: Job? = null
     @Volatile
     private var config: NasConfig = NasConfig()
+    @Volatile
+    private var lastScannedAt: String? = null
     private val lyricsCache = ConcurrentHashMap<String, String>()
     private val savingLyrics = ConcurrentHashMap.newKeySet<String>()
     private val savedLyricsUrls = ConcurrentHashMap<String, String>()
@@ -97,6 +99,7 @@ class NasRepository(
             val index = readIndex()
             if (index != null && index.baseUrl.trimEnd('/') == config.baseUrl.trimEnd('/')) {
                 _songs.value = index.songs
+                lastScannedAt = index.scannedAt
                 index.songs.forEach { song ->
                     song.lrcUrl?.let { savedLyricsUrls[song.id] = it }
                 }
@@ -182,6 +185,7 @@ class NasRepository(
             _status.value = NasStatus(scanning = true)
             val previous = _songs.value.associateBy { it.id }
             val now = Instant.now().toString()
+            lastScannedAt = now
             val found = LinkedHashMap<String, Song>()
             val queue = ArrayDeque<String>()
             val visited = HashSet<String>()
@@ -317,7 +321,7 @@ class NasRepository(
                 val merged = _songs.value
                 if (force || done - lastPersist >= PERSIST_EVERY) {
                     lastPersist = done
-                    writeIndex(NasIndex(cfg.baseUrl, Instant.now().toString(), merged))
+                    writeIndex(NasIndex(cfg.baseUrl, lastScannedAt ?: Instant.now().toString(), merged))
                 }
             }
         }
@@ -391,7 +395,7 @@ class NasRepository(
         if (!savingLyrics.add(song.id)) return
         hostScope.launch(io) {
             try {
-                val saved = client.writeText(cfg, targetUrl, lrcText)
+                val saved = client.writeText(cfg, targetUrl, LrcParser.stripNoiseLines(lrcText))
                 if (!saved || config.baseUrl != cfg.baseUrl) return@launch
                 lyricsCache[song.id] = lrcText
                 savedLyricsUrls[song.id] = targetUrl
@@ -404,7 +408,7 @@ class NasRepository(
                         }
                     }
                 }
-                writeIndex(NasIndex(cfg.baseUrl, Instant.now().toString(), _songs.value))
+                writeIndex(NasIndex(cfg.baseUrl, lastScannedAt ?: Instant.now().toString(), _songs.value))
             } finally {
                 savingLyrics.remove(song.id)
             }
@@ -450,6 +454,7 @@ class NasRepository(
         backfillGeneration.incrementAndGet()
         _songs.value = emptyList()
         savedLyricsUrls.clear()
+        lastScannedAt = null
         _status.value = NasStatus()
         runCatching { indexFile.delete() }
     }

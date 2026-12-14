@@ -40,4 +40,18 @@ class LrcParserTest {
         assertEquals(emptyList<LrcLine>(), LrcParser.parse(""))
         assertEquals(-1, LrcParser.currentIndex(emptyList(), 100))
     }
+
+    @Test
+    fun `过滤版权提示等噪声歌词行`() {
+        val lines = LrcParser.parse(
+            """
+                [00:01.00]正常歌词
+                [03:42.29]未经许可,不得翻唱或使用
+                [03:43.00]本歌曲来自某平台
+            """.trimIndent()
+        )
+        assertEquals(listOf("正常歌词"), lines.map { it.text })
+        val cleaned = LrcParser.stripNoiseLines("[00:01.00]正常歌词\n[03:42]未经许可,不得翻唱或使用")
+        assertEquals("[00:01.00]正常歌词", cleaned)
+    }
 }

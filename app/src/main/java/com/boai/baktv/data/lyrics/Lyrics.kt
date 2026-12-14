@@ -17,7 +17,7 @@ fun parseLyrics(text: String?, durationSec: Int? = null): Lyrics {
     if (timed.isNotEmpty()) return Lyrics(timed = timed)
     val plain = text.lineSequence()
         .map { it.trim() }
-        .filter { it.isNotEmpty() && !metadataLine.matches(it) }
+        .filter { it.isNotEmpty() && !metadataLine.matches(it) && !LrcParser.isNoiseLine(it) }
         .toList()
     if (plain.isEmpty()) return Lyrics()
     return Lyrics(timed = LrcParser.estimateTimings(plain, durationSec), plain = plain)
