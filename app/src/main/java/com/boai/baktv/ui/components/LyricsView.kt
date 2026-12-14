@@ -56,9 +56,7 @@ fun LyricsView(
         for (i in start..end) {
             val line = lines[i]
             if (i == index) {
-                val nextStart = lines.getOrNull(i + 1)?.startMs ?: (line.startMs + 5_000L)
-                val progress = ((positionMs - line.startMs).toFloat() /
-                    (nextStart - line.startMs).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+                val progress = LrcParser.lineProgress(lines, i, positionMs)
                 CurrentLyricLine(line.text, progress)
             } else {
                 Text(

@@ -5,6 +5,7 @@ import com.boai.baktv.data.catalog.SongLookup
 import com.boai.baktv.data.lyrics.LrcLine
 import com.boai.baktv.data.lyrics.LrcParser
 import com.boai.baktv.data.model.MediaKind
+import com.boai.baktv.data.model.MediaSpec
 import com.boai.baktv.data.model.Song
 import com.boai.baktv.data.queue.QueueStore
 import com.boai.baktv.data.settings.PlayerSettings
@@ -32,6 +33,7 @@ data class PlayerUiState(
     val autoNextRemainingSec: Int? = null,
     val error: String? = null,
     val completed: Boolean = false,
+    val mediaSpec: MediaSpec? = null,
 )
 
 /**
@@ -116,7 +118,12 @@ class PlayerController(
             val next = (state.audioTrackIndex + 1) % state.audioTracks.size
             engine?.selectAudioTrack(next)
             _uiState.update { it.copy(audioTrackIndex = next) }
+            return
         }
+        // 单音轨 MV/音频：切到伴唱时做中置人声消除。
+        val enabled = !state.melodyEnabled
+        engine?.setMelodyEnabled(enabled)
+        _uiState.update { it.copy(melodyEnabled = enabled) }
     }
 
     /** 退出演唱页：停止所有请求并释放 PCM/ExoPlayer，避免后台出声。 */
@@ -166,6 +173,7 @@ class PlayerController(
             status = PlaybackStatus.PREPARING,
             durationMs = (song.durationSec ?: 0) * 1000L,
             lyrics = immediateLyrics,
+            mediaSpec = song.spec,
         )
 
         var playable = song
@@ -187,6 +195,7 @@ class PlayerController(
                 it.copy(
                     song = playable,
                     durationMs = (playable.durationSec ?: 0) * 1000L,
+                    mediaSpec = playable.spec ?: it.mediaSpec,
                     lyrics = playable.lrc?.let { text -> LrcParser.parse(text) } ?: it.lyrics,
                 )
             }
@@ -257,6 +266,7 @@ class PlayerController(
                         melodyEnabled = state.melodyEnabled,
                         audioTracks = state.audioTracks,
                         audioTrackIndex = state.audioTrackIndex,
+                        mediaSpec = state.mediaSpec ?: current.mediaSpec,
                         error = state.error ?: current.error,
                     )
                 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,10 +34,14 @@ import com.boai.baktv.data.browse.LanguageCategory
 import com.boai.baktv.data.model.Song
 import com.boai.baktv.di.AppContainer
 import com.boai.baktv.ui.components.FocusableSurface
+import com.boai.baktv.ui.components.LocalMediaSpecs
+import com.boai.baktv.ui.components.LocalQueueStatus
+import com.boai.baktv.ui.components.QueueUiStatus
 import com.boai.baktv.ui.components.NowPlayingBar
 import com.boai.baktv.ui.components.QueuePanel
 import com.boai.baktv.ui.components.RemoteQrDialog
 import com.boai.baktv.ui.components.nowPlayingBarUi
+import com.boai.baktv.ui.components.queueCounts
 import com.boai.baktv.ui.screens.browse.ArtistListScreen
 import com.boai.baktv.ui.screens.browse.ArtistSongsScreen
 import com.boai.baktv.ui.screens.browse.BrowseViewModel
@@ -45,7 +50,6 @@ import com.boai.baktv.ui.screens.browse.LanguageListScreen
 import com.boai.baktv.ui.screens.browse.LanguageSongsScreen
 import com.boai.baktv.ui.screens.home.HomeScreen
 import com.boai.baktv.ui.screens.home.HomeViewModel
-import com.boai.baktv.ui.screens.online.OnlineScreen
 import com.boai.baktv.ui.screens.online.OnlineViewModel
 import com.boai.baktv.ui.screens.queue.QueueScreen
 import com.boai.baktv.ui.screens.queue.QueueViewModel
@@ -68,7 +72,6 @@ import java.time.format.DateTimeFormatter
 /** 页面栈；演唱页全屏，离开时继续播放。 */
 sealed class Screen {
     object Home : Screen()
-    object Online : Screen()
     object Search : Screen()
     object Queue : Screen()
     object Settings : Screen()
@@ -125,8 +128,13 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
     val continueId by container.settings.continueSongId.collectAsState(initial = null)
     val continuePosition by container.settings.continuePositionMs.collectAsState(initial = 0L)
     val remoteState by container.remote.state.collectAsState()
+    val mediaSpecs by container.mediaSpecCache.collectAsState()
     val continueSong = remember(continueId, songs) { songs.firstOrNull { it.id == continueId } }
     val barUi = nowPlayingBarUi(playerState, queueEntries.size, continueSong, continuePosition)
+    val queueStatus = QueueUiStatus(
+        counts = remember(queueEntries) { queueCounts(queueEntries) },
+        nowPlayingId = playerState.song?.id,
+    )
 
     val openSing: () -> Unit = {
         if (playerState.song != null) {
@@ -148,25 +156,31 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
         )
     }
 
+    CompositionLocalProvider(
+        LocalQueueStatus provides queueStatus,
+        LocalMediaSpecs provides mediaSpecs,
+    ) {
     if (current == Screen.Sing) {
         Box(Modifier.fillMaxSize().background(BaktvBackground)) {
             SingScreen(viewModel = singVm, onExit = { pop() })
             KtvToast(toast)
         }
-        return
+        return@CompositionLocalProvider
     }
 
-    // 搜索是全屏页：左侧键盘 + 右侧结果需要独占宽度，避免被右侧已点面板压窄。
+    // 搜索是全屏页：上方结果 + 下方键盘；点歌按钮通过 LocalQueueStatus 实时显示已点。
     if (current == Screen.Search) {
         Box(Modifier.fillMaxSize().background(BaktvBackground)) {
             SearchScreen(
                 viewModel = searchVm,
                 onBack = { pop() },
                 onEnqueue = ::enqueue,
+                queueCount = queueEntries.size,
+                onOpenQueue = { push(Screen.Queue) },
             )
             KtvToast(toast)
         }
-        return
+        return@CompositionLocalProvider
     }
 
     Box(Modifier.fillMaxSize().background(BaktvBackground)) {
@@ -176,7 +190,6 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
                 current = current,
                 queueCount = queueEntries.size,
                 onHome = { backStack.clear(); backStack.add(Screen.Home) },
-                onOnline = { push(Screen.Online) },
                 onSearch = { push(Screen.Search) },
                 onArtists = { push(Screen.ArtistList) },
                 onFavorites = { push(Screen.Favorites) },
@@ -196,16 +209,7 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
                     when (val screen = current) {
                         Screen.Home -> HomeScreen(
                             viewModel = homeVm,
-                            onSearch = { push(Screen.Search) },
-                            onOnline = { push(Screen.Online) },
-                            onQueue = { push(Screen.Queue) },
-                            onSettings = { push(Screen.Settings) },
-                            onOpenRemote = { showRemote = true },
-                            onEnqueue = ::enqueue,
-                        )
-
-                        Screen.Online -> OnlineScreen(
-                            viewModel = onlineVm,
+                            onlineViewModel = onlineVm,
                             onSearch = { push(Screen.Search) },
                             onEnqueue = ::enqueue,
                         )
@@ -214,6 +218,8 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
                             viewModel = searchVm,
                             onBack = { pop() },
                             onEnqueue = ::enqueue,
+                            queueCount = queueEntries.size,
+                            onOpenQueue = { push(Screen.Queue) },
                         )
 
                         Screen.Queue -> QueueScreen(
@@ -282,7 +288,7 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
                     },
                     onOpenQueue = { push(Screen.Queue) },
                     onClear = { container.ktv.clear() },
-                    modifier = Modifier.width(260.dp),
+                    modifier = Modifier.width(236.dp),
                 )
             }
         }
@@ -299,6 +305,7 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
         )
         }
         KtvToast(toast)
+    }
     }
 }
 
@@ -319,7 +326,7 @@ private fun KtvToast(message: String?) {
 }
 
 private fun showSideQueue(screen: Screen): Boolean = when (screen) {
-    Screen.Home, Screen.Online, Screen.ArtistList, Screen.Favorites,
+    Screen.Home, Screen.ArtistList, Screen.Favorites,
     Screen.LanguageList, is Screen.ArtistSongs, is Screen.LanguageSongs -> true
     else -> false
 }
@@ -329,7 +336,6 @@ private fun KtvRail(
     current: Screen,
     queueCount: Int,
     onHome: () -> Unit,
-    onOnline: () -> Unit,
     onSearch: () -> Unit,
     onArtists: () -> Unit,
     onFavorites: () -> Unit,
@@ -338,17 +344,16 @@ private fun KtvRail(
 ) {
     Column(
         modifier = Modifier
-            .width(104.dp)
+            .width(96.dp)
             .fillMaxHeight()
             .background(Color(0xFF0E111B))
-            .padding(horizontal = 9.dp, vertical = 14.dp),
+            .padding(horizontal = 8.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Text("BAKTV", fontSize = 21.sp, fontWeight = FontWeight.Black, color = NeonMagenta)
         Text("家庭 KTV", fontSize = 9.sp, color = BaktvTextSecondary)
         Spacer(Modifier.height(14.dp))
         RailItem("点歌", current == Screen.Home, onHome)
-        RailItem("在线", current == Screen.Online, onOnline)
         RailItem("歌手", current == Screen.ArtistList || current is Screen.ArtistSongs, onArtists)
         RailItem("搜索", current == Screen.Search, onSearch)
         RailItem("已点 ${if (queueCount > 0) queueCount else ""}", current == Screen.Queue, onQueue)
@@ -427,7 +432,6 @@ private fun KtvTopBar(
 
 private fun pageTitle(screen: Screen): String = when (screen) {
     Screen.Home -> "点歌台"
-    Screen.Online -> "在线点歌"
     Screen.Search -> "搜索点歌"
     Screen.Queue -> "已点"
     Screen.Settings -> "设置"

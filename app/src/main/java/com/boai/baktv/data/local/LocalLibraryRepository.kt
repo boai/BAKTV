@@ -93,6 +93,7 @@ class LocalLibraryRepository(
                 durationSec = info?.durationSec,
                 addedAt = Instant.now().toString(),
                 originalName = originalName,
+                spec = info?.spec,
             )
             val entries = readIndex().filter { File(directory, it.fileName).exists() } + entry
             writeIndex(entries)
@@ -137,6 +138,7 @@ class LocalLibraryRepository(
         localPath = File(directory, entry.fileName).absolutePath,
         tags = listOf("我的上传"),
         license = LicenseInfo("用户导入"),
+        spec = entry.spec,
     )
 
     private fun readIndex(): List<LocalEntry> = runCatching {

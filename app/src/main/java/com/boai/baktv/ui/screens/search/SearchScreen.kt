@@ -8,15 +8,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,7 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -34,31 +28,34 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.boai.baktv.data.model.Song
-import com.boai.baktv.data.model.SongSource
 import com.boai.baktv.ui.components.FocusableButton
 import com.boai.baktv.ui.components.FocusableSurface
-import com.boai.baktv.ui.components.GradientCover
+import com.boai.baktv.ui.components.SongTable
 import com.boai.baktv.ui.components.TvKeyboard
-import com.boai.baktv.ui.components.formatSongDuration
-import com.boai.baktv.ui.components.songSourceLabel
+import com.boai.baktv.ui.screens.online.OnlineBrowse
 import com.boai.baktv.ui.theme.BaktvBackground
+import com.boai.baktv.ui.theme.BaktvGold
 import com.boai.baktv.ui.theme.BaktvSurface
 import com.boai.baktv.ui.theme.BaktvTextPrimary
 import com.boai.baktv.ui.theme.BaktvTextSecondary
+import com.boai.baktv.ui.theme.NeonCyan
 import com.boai.baktv.ui.theme.NeonMagenta
 
-/** 搜索页：左侧键盘 + 右侧结果双栏，避免结果被顶栏/播放条压扁。 */
+/** 搜索点歌：上方实时结果、下方屏幕键盘，并内置热门搜索；点歌后按钮实时显示「已点 ✓」。 */
 @Composable
 fun SearchScreen(
     viewModel: SearchViewModel,
     onBack: () -> Unit,
     onEnqueue: (Song) -> Unit,
+    queueCount: Int = 0,
+    onOpenQueue: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val keyboardFocus = remember { FocusRequester() }
@@ -67,22 +64,17 @@ fun SearchScreen(
     LaunchedEffect(Unit) {
         runCatching { keyboardFocus.requestFocus() }
     }
-    LaunchedEffect(state.results.isEmpty()) {
-        if (state.results.isEmpty()) {
-            runCatching { keyboardFocus.requestFocus() }
-        }
-    }
 
     val confirm = {
         if (state.results.isNotEmpty()) runCatching { resultsFocus.requestFocus() }
         Unit
     }
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(BaktvBackground)
-            .padding(20.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val code = event.utf16CodePoint
@@ -97,123 +89,113 @@ fun SearchScreen(
                         viewModel.backspace()
                         true
                     }
+                    event.key == Key.Spacebar -> {
+                        viewModel.append(" ")
+                        true
+                    }
                     else -> false
                 }
             },
     ) {
-        Column(
-            modifier = Modifier.width(560.dp).fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = "搜索",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = BaktvTextPrimary,
-                    )
-                    Text(
-                        text = "拼音/歌名/歌手 · 自动在线搜 KTV",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = BaktvTextSecondary,
-                    )
-                }
-                FocusableButton("清空", onClick = viewModel::clear)
-                Spacer(Modifier.width(8.dp))
-                FocusableButton("返回", onBack)
-            }
-
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("搜索点歌", fontSize = 22.sp, fontWeight = FontWeight.Black, color = BaktvTextPrimary)
+            Spacer(Modifier.padding(horizontal = 5.dp))
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .background(BaktvSurface, RoundedCornerShape(12.dp))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 16.dp),
+                    .weight(1f)
+                    .height(40.dp)
+                    .background(BaktvSurface, RoundedCornerShape(10.dp))
+                    .border(1.dp, NeonMagenta.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text(
-                    text = state.query.ifBlank { "输入歌名或拼音（如 qingtian / hktk）…" },
-                    style = MaterialTheme.typography.titleLarge,
+                    text = state.query.ifBlank { "输入歌名 / 歌手 / 拼音（如 qingtian） / 5 位编号" },
+                    fontSize = 14.sp,
                     color = if (state.query.isBlank()) BaktvTextSecondary else BaktvTextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FilterChip("全部", state.filter == null) { viewModel.setFilter(null) }
-                FilterChip("NAS", state.filter == SongSource.NAS) { viewModel.setFilter(SongSource.NAS) }
-                FilterChip("本机", state.filter == SongSource.LOCAL) { viewModel.setFilter(SongSource.LOCAL) }
-                FilterChip("在线", state.filter == SongSource.ONLINE) { viewModel.setFilter(SongSource.ONLINE) }
-            }
-
-            TvKeyboard(
-                onKey = viewModel::append,
-                onBackspace = viewModel::backspace,
-                onConfirm = { confirm() },
-                firstFocusRequester = keyboardFocus,
-            )
+            Spacer(Modifier.padding(horizontal = 3.dp))
+            FocusableButton("清空", onClick = viewModel::clear)
+            Spacer(Modifier.padding(horizontal = 2.dp))
+            FocusableButton("已点 ($queueCount)", onClick = onOpenQueue)
+            Spacer(Modifier.padding(horizontal = 2.dp))
+            FocusableButton("返回", onClick = onBack)
         }
 
-        Spacer(Modifier.width(20.dp))
+        Spacer(Modifier.height(7.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("热门：", fontSize = 11.sp, color = BaktvTextSecondary)
+            OnlineBrowse.HOT_QUERIES.take(6).forEach { term ->
+                val selected = state.query.trim() == term
+                FocusableSurface(
+                    onClick = { viewModel.setQuery(term) },
+                    shape = RoundedCornerShape(999.dp),
+                    containerColor = if (selected) NeonCyan.copy(alpha = 0.18f) else BaktvSurface.copy(alpha = 0.7f),
+                    focusedColor = NeonCyan.copy(alpha = 0.30f),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        term,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) NeonCyan else BaktvTextPrimary,
+                    )
+                }
+            }
+        }
 
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "${state.results.size} 个结果",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = BaktvTextSecondary,
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = "按「确定」把焦点移到结果",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BaktvTextSecondary,
-                )
-            }
-            Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${state.results.size} 个结果", fontSize = 11.sp, color = BaktvTextSecondary)
             if (state.onlineLoading) {
-                Text(
-                    text = "正在搜索在线曲库…",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = androidx.compose.ui.graphics.Color(0xFF22D3EE),
-                )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.padding(horizontal = 4.dp))
+                Text("正在搜索在线曲库…", fontSize = 11.sp, color = NeonCyan)
             } else if (state.onlineKeyword != null && state.onlineCount > 0) {
+                Spacer(Modifier.padding(horizontal = 4.dp))
                 Text(
-                    text = "在线搜索：${state.onlineKeyword} · ${state.onlineCount} 首",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = androidx.compose.ui.graphics.Color(0xFF22D3EE),
+                    "在线：${state.onlineKeyword} · ${state.onlineCount} 首",
+                    fontSize = 11.sp,
+                    color = NeonCyan,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(4.dp))
             }
-            state.onlineError?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = com.boai.baktv.ui.theme.BaktvGold,
-                )
-                Spacer(Modifier.height(4.dp))
-            }
+            Spacer(Modifier.weight(1f))
+            Text("按键盘「确定」把焦点移到结果", fontSize = 10.sp, color = BaktvTextSecondary)
+        }
+        state.onlineError?.let { message ->
+            Text(message, fontSize = 11.sp, color = BaktvGold)
+        }
+        Spacer(Modifier.height(4.dp))
+
+        Box(Modifier.weight(1f)) {
             if (state.results.isEmpty()) {
-                Text(
-                    text = if (state.onlineLoading) {
-                        "正在搜索在线曲库…"
-                    } else {
-                        "没有找到歌曲。试试更短的关键词，或清空后浏览全部曲库。"
-                    },
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = BaktvTextSecondary,
-                )
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = if (state.onlineLoading) "正在搜索在线曲库…" else "输入关键词或点上方热门搜索",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = BaktvTextPrimary,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "按遥控器方向键选字，或直接点热门歌手/分类",
+                        fontSize = 12.sp,
+                        color = BaktvTextSecondary,
+                    )
+                }
             } else {
-                com.boai.baktv.ui.components.SongTable(
+                SongTable(
                     songs = state.results,
                     onEnqueue = onEnqueue,
                     firstFocusRequester = resultsFocus,
@@ -221,23 +203,14 @@ fun SearchScreen(
                 )
             }
         }
-    }
-}
 
-@Composable
-private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FocusableSurface(
-        onClick = onClick,
-        modifier = Modifier.width(80.dp),
-        shape = RoundedCornerShape(10.dp),
-        containerColor = if (selected) NeonMagenta.copy(alpha = 0.18f) else BaktvSurface,
-        contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
-    ) {
+        Spacer(Modifier.height(5.dp))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (selected) NeonMagenta else BaktvTextPrimary,
+            TvKeyboard(
+                onKey = viewModel::append,
+                onBackspace = viewModel::backspace,
+                onConfirm = { confirm() },
+                firstFocusRequester = keyboardFocus,
             )
         }
     }

@@ -58,6 +58,7 @@ class PlayerControllerTest {
         val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
         var playCount = 0
         var releaseCount = 0
+        var lastMelodyEnabled: Boolean? = null
 
         override suspend fun prepare(song: Song) {
             prepareStarted += song.id
@@ -80,7 +81,10 @@ class PlayerControllerTest {
 
         override fun pause() = state.update { it.copy(status = PlaybackStatus.PAUSED) }
         override fun seekTo(positionMs: Long) = state.update { it.copy(positionMs = positionMs) }
-        override fun setMelodyEnabled(enabled: Boolean) = state.update { it.copy(melodyEnabled = enabled) }
+        override fun setMelodyEnabled(enabled: Boolean) {
+            lastMelodyEnabled = enabled
+            state.update { it.copy(melodyEnabled = enabled) }
+        }
         override fun release() {
             releaseCount += 1
         }
@@ -374,6 +378,31 @@ class PlayerControllerTest {
         assertEquals(1, engine.playCount)
         assertEquals(1, lyrics.calls)
         assertEquals(PlaybackStatus.PLAYING, controller.uiState.value.status)
+    }
+
+    @Test
+    fun `单音轨媒体也能切换原唱与伴唱消音`() = runTest {
+        val engine = FakeEngine()
+        val controller = controller(
+            engine = engine,
+            queue = FakeQueue(),
+            scope = backgroundScope,
+            songs = listOf(onlineAudio("s1")),
+        )
+
+        controller.playSong(onlineAudio("s1"))
+        runCurrent()
+        assertTrue(controller.uiState.value.melodyEnabled)
+
+        controller.toggleMelody()
+        runCurrent()
+        assertFalse(controller.uiState.value.melodyEnabled)
+        assertEquals(false, engine.lastMelodyEnabled)
+
+        controller.toggleMelody()
+        runCurrent()
+        assertTrue(controller.uiState.value.melodyEnabled)
+        assertEquals(true, engine.lastMelodyEnabled)
     }
 
     @Test

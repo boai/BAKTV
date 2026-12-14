@@ -53,8 +53,10 @@
     el("btnRestart").disabled = !hasSong;
     el("btnNext").disabled = !hasSong && !(state.counts && state.counts.queue);
     var multi = (now.audioTracks || []).length > 1;
-    el("btnMelody").disabled = !hasSong || (song.kind !== "SYNTH" && !multi);
-    el("btnMelody").textContent = multi ? ("音轨 " + ((now.audioTrackIndex || 0) + 1) + "/" + now.audioTracks.length) : "原伴唱";
+    el("btnMelody").disabled = !hasSong;
+    el("btnMelody").textContent = multi
+      ? ("音轨 " + ((now.audioTrackIndex || 0) + 1) + "/" + now.audioTracks.length)
+      : (now.melodyEnabled ? "切到伴唱" : "切到原唱");
     el("connState").textContent = state.counts ? "已连接电视" : "连接中…";
     el("connCount").textContent = state.counts ? ("曲库 " + state.counts.all + " 首 · 已点 " + state.counts.queue + " 首") : "";
     el("queueBadge").textContent = state.counts && state.counts.queue ? "(" + state.counts.queue + ")" : "";
@@ -115,12 +117,19 @@
       list.innerHTML = '<div class="empty">没有找到歌曲。<br>试试更短的歌名、歌手，或切换筛选。</div>';
       return;
     }
+    var queued = {};
+    ((state && state.queue) || []).forEach(function (item) {
+      var id = item.song && item.song.id;
+      if (id) queued[id] = (queued[id] || 0) + 1;
+    });
     var html = "";
     results.forEach(function (s) {
+      var n = queued[s.id] || 0;
+      var label = n > 0 ? (n > 1 ? "已点 ×" + n : "已点 ✓") : "点歌";
       html += '<div class="row">' +
         '<div class="code">' + esc(s.code) + "</div>" +
         '<div class="meta"><div class="title">' + esc(s.title) + '</div><div class="sub">' + esc(s.artist) + " · " + (SOURCE[s.source] || s.source) + (s.durationSec ? " · " + fmt(s.durationSec * 1000) : "") + "</div></div>" +
-        '<button class="add" type="button" data-add="' + s.id + '">点歌</button>' +
+        '<button class="' + (n > 0 ? "play" : "add") + '" type="button" data-add="' + s.id + '">' + label + "</button>" +
         "</div>";
     });
     list.innerHTML = html;
@@ -172,8 +181,11 @@
   }
 
   function refresh() {
-    api("api/state").then(function (s) { state = s; renderNow(); })
-      .catch(function () { el("connState").textContent = "连接断开"; });
+    api("api/state").then(function (s) {
+      state = s;
+      renderNow();
+      if (results.length) renderResults();
+    }).catch(function () { el("connState").textContent = "连接断开"; });
   }
 
   function action(name, value) {
@@ -220,9 +232,10 @@
     if (!btn) return;
     var id = btn.getAttribute("data-add");
     btn.disabled = true;
+    btn.textContent = "已点 ✓";
     api("api/queue", { songId: id })
-      .then(function () { toast("已点歌，电视马上安排"); refresh(); })
-      .catch(function (err) { toast(err.message); })
+      .then(function () { toast("已点歌，电视马上安排"); setTimeout(refresh, 250); })
+      .catch(function (err) { toast(err.message); btn.textContent = "点歌"; })
       .finally(function () { btn.disabled = false; });
   });
 

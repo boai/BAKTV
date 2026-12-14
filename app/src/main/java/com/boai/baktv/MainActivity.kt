@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
 
         val startScreen = when (intent.getStringExtra("start_screen")) {
             "search" -> Screen.Search
-            "online" -> Screen.Online
+            "online" -> Screen.Home
             "queue" -> Screen.Queue
             "settings" -> Screen.Settings
             "sing" -> Screen.Sing

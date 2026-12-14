@@ -15,9 +15,14 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.boai.baktv.data.model.MediaSpec
 import com.boai.baktv.data.model.Song
+import com.boai.baktv.data.model.codecLabel
 import com.boai.baktv.data.model.SongSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +59,10 @@ class MediaPlayerEngine(
     @Volatile
     private var currentSongId: String? = null
 
+    @Volatile
+    private var melodyEnabled: Boolean = true
+    private val vocalProcessor = VocalSuppressProcessor()
+
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
@@ -85,7 +94,18 @@ class MediaPlayerEngine(
                 return RoutingDataSource(base, sftpSourceFactory)
             }
         }
-        val exo = ExoPlayer.Builder(appContext, DefaultMediaSourceFactory(dataSourceFactory)).build()
+        val renderersFactory = object : DefaultRenderersFactory(appContext) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+            ): AudioSink = DefaultAudioSink.Builder(context)
+                .setAudioProcessors(arrayOf(vocalProcessor))
+                .build()
+        }
+        val exo = ExoPlayer.Builder(appContext, DefaultMediaSourceFactory(dataSourceFactory))
+            .setRenderersFactory(renderersFactory)
+            .build()
         exo.setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -168,6 +188,7 @@ class MediaPlayerEngine(
                 song = song,
                 status = PlaybackStatus.PREPARING,
                 durationMs = (song.durationSec ?: 0) * 1000L,
+                melodyEnabled = melodyEnabled,
             )
             exo.setMediaItem(MediaItem.fromUri(uri))
             exo.prepare()
@@ -187,7 +208,10 @@ class MediaPlayerEngine(
     }
 
     override fun setMelodyEnabled(enabled: Boolean) {
-        // 内置合成器专用；普通媒体通过音轨切换。
+        melodyEnabled = enabled
+        // 单音轨媒体切到伴唱时对中置人声做消除；多音轨视频走下面的 selectAudioTrack。
+        vocalProcessor.suppressed = !enabled
+        _state.update { it.copy(melodyEnabled = enabled) }
     }
 
     override fun audioTracks(): List<String> = audioOptions.map { it.label }
@@ -218,12 +242,61 @@ class MediaPlayerEngine(
             }
         }
         audioOptions = options
+        val spec = extractMediaSpec(tracks)
         _state.update { current ->
             current.copy(
                 audioTracks = options.map { it.label },
                 audioTrackIndex = current.audioTrackIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0)),
+                mediaSpec = spec ?: current.mediaSpec,
             )
         }
+    }
+
+    private fun extractMediaSpec(tracks: Tracks): MediaSpec? {
+        val audioFormat = tracks.groups
+            .firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.length > 0 }
+            ?.let { group -> runCatching { group.getTrackFormat(0) }.getOrNull() }
+        val videoFormat = tracks.groups
+            .firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.length > 0 }
+            ?.let { group -> runCatching { group.getTrackFormat(0) }.getOrNull() }
+        if (audioFormat == null && videoFormat == null) return null
+        val audioCodec = codecLabel(audioFormat?.sampleMimeType)
+        val bitrate = audioFormat?.let {
+            listOf(it.bitrate, it.averageBitrate, it.peakBitrate).firstOrNull { b -> b > 0 }
+        }
+        val bitDepth = when {
+            audioFormat == null -> null
+            audioFormat.pcmEncoding == C.ENCODING_PCM_24BIT -> 24
+            audioFormat.pcmEncoding == C.ENCODING_PCM_32BIT || audioFormat.pcmEncoding == C.ENCODING_PCM_FLOAT -> 32
+            audioFormat.pcmEncoding == C.ENCODING_PCM_8BIT -> 8
+            audioCodec == "FLAC" -> flacBitDepth(audioFormat.initializationData)
+            else -> 16
+        }
+        return MediaSpec(
+            audioCodec = audioCodec,
+            audioBitrateKbps = bitrate?.let { (it / 1000).takeIf { kbps -> kbps > 0 } },
+            sampleRateHz = audioFormat?.sampleRate?.takeIf { it > 0 },
+            bitDepth = bitDepth,
+            channels = audioFormat?.channelCount?.takeIf { it > 0 },
+            videoCodec = codecLabel(videoFormat?.sampleMimeType),
+            width = videoFormat?.width?.takeIf { it > 0 },
+            height = videoFormat?.height?.takeIf { it > 0 },
+            frameRate = videoFormat?.frameRate?.takeIf { it > 0.1f },
+        )
+    }
+
+    private fun flacBitDepth(data: List<ByteArray>): Int? {
+        val bytes = data.firstOrNull() ?: return null
+        val offset = when {
+            bytes.size >= 42 && bytes[0] == 'f'.code.toByte() && bytes[1] == 'L'.code.toByte() -> 8
+            bytes.size >= 34 -> 0
+            else -> return null
+        }
+        if (offset + 14 > bytes.size) return null
+        val b12 = bytes[offset + 12].toInt() and 0xFF
+        val b13 = bytes[offset + 13].toInt() and 0xFF
+        val bits = (((b12 and 0x01) shl 4) or (b13 shr 4)) + 1
+        return bits.takeIf { it in 4..32 }
     }
 
     override fun release() {

@@ -18,6 +18,7 @@ import com.boai.baktv.data.nas.SftpNasClient
 import com.boai.baktv.data.nas.WebDavClient
 import com.boai.baktv.data.model.Catalog
 import com.boai.baktv.data.model.MediaKind
+import com.boai.baktv.data.model.MediaSpec
 import com.boai.baktv.data.model.SongSource
 import com.boai.baktv.data.online.BilibiliSource
 import com.boai.baktv.data.online.OnlineMediaHeaders
@@ -34,7 +35,9 @@ import com.boai.baktv.playback.synth.SynthPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
@@ -146,6 +149,9 @@ class AppContainer(context: Context) {
         },
     )
 
+    /** 播放时识别到的歌曲技术规格缓存，列表可立即显示专业参数。 */
+    val mediaSpecCache = MutableStateFlow<Map<String, MediaSpec>>(emptyMap())
+
     val ktv = KtvController(queue, player, scope)
 
     val remote = RemoteController(
@@ -173,6 +179,15 @@ class AppContainer(context: Context) {
                 launch { nas.scan(nasConfig) }
             }
             catalog.refreshIfStale()
+        }
+        scope.launch {
+            player.uiState.collect { state ->
+                val id = state.song?.id
+                val spec = state.mediaSpec
+                if (id != null && spec != null && mediaSpecCache.value[id] != spec) {
+                    mediaSpecCache.update { it + (id to spec) }
+                }
+            }
         }
     }
 

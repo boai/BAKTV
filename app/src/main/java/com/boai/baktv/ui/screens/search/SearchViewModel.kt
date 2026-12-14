@@ -120,6 +120,10 @@ class SearchViewModel(private val container: AppContainer) {
         query.value = ""
     }
 
+    fun setQuery(value: String) {
+        query.value = value
+    }
+
     fun setFilter(source: SongSource?) {
         filter.value = source
     }

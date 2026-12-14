@@ -1,5 +1,6 @@
 package com.boai.baktv.playback
 
+import com.boai.baktv.data.model.MediaSpec
 import com.boai.baktv.data.model.Song
 import kotlinx.coroutines.flow.StateFlow
 
@@ -16,6 +17,7 @@ data class PlaybackState(
     val audioTracks: List<String> = emptyList(),
     val audioTrackIndex: Int = 0,
     val error: String? = null,
+    val mediaSpec: MediaSpec? = null,
 )
 
 /** 统一播放接口：Media3 与内置合成器都实现它。 */

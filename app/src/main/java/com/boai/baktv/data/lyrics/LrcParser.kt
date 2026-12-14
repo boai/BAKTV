@@ -40,6 +40,25 @@ object LrcParser {
         return result.sortedBy { it.startMs }
     }
 
+    /**
+     * 估算一行歌词实际唱完所需时长：按有效字数估算（约 0.32 秒/字），
+     * 且不超过与下一行的时间差，避免间奏/长空档时扫光拖到一半还没走完。
+     */
+    fun estimatedLineDuration(line: LrcLine, nextStartMs: Long?): Long {
+        val chars = line.text.count { it.isLetterOrDigit() }.coerceAtLeast(2)
+        val estimated = (chars * 320L + 600L).coerceAtLeast(1_200L)
+        val gap = nextStartMs?.let { (it - line.startMs).coerceAtLeast(1L) }
+        return if (gap != null) minOf(gap, estimated) else estimated
+    }
+
+    /** 当前行扫光进度 0..1。 */
+    fun lineProgress(lines: List<LrcLine>, index: Int, positionMs: Long): Float {
+        val line = lines.getOrNull(index) ?: return 0f
+        val nextStart = lines.getOrNull(index + 1)?.startMs
+        val duration = estimatedLineDuration(line, nextStart)
+        return ((positionMs - line.startMs).toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+    }
+
     /** 返回当前时间对应的行下标；早于第一行返回 -1。 */
     fun currentIndex(lines: List<LrcLine>, positionMs: Long): Int {
         if (lines.isEmpty()) return -1

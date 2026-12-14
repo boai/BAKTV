@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,20 +29,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -56,7 +63,13 @@ import com.boai.baktv.playback.PlaybackStatus
 import com.boai.baktv.playback.PlayerUiState
 import com.boai.baktv.ui.components.FocusableButton
 import com.boai.baktv.ui.components.FocusableSurface
+import com.boai.baktv.ui.components.KtvControlIcon
+import com.boai.baktv.ui.components.KtvControlIconButton
+import com.boai.baktv.ui.components.KtvProgressBar
 import com.boai.baktv.ui.components.LyricsView
+import com.boai.baktv.ui.components.QualityBadgeTag
+import com.boai.baktv.ui.components.qualityBadge
+import com.boai.baktv.ui.components.formatMediaSpec
 import com.boai.baktv.ui.components.formatSongDurationMs
 import com.boai.baktv.ui.components.songSourceLabel
 import com.boai.baktv.ui.theme.BaktvGold
@@ -65,6 +78,7 @@ import com.boai.baktv.ui.theme.BaktvTextPrimary
 import com.boai.baktv.ui.theme.BaktvTextSecondary
 import com.boai.baktv.ui.theme.NeonCyan
 import com.boai.baktv.ui.theme.NeonMagenta
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -82,9 +96,14 @@ fun SingScreen(
     val nextSongTitle by viewModel.nextSongTitle.collectAsStateWithLifecycle()
     val queue by viewModel.queue.collectAsStateWithLifecycle()
     var showQueue by remember { mutableStateOf(false) }
+    var controlsVisible by remember { mutableStateOf(true) }
+    var interactionTick by remember { mutableIntStateOf(0) }
+    var pendingRefocus by remember { mutableStateOf(false) }
+    var revealPending by remember { mutableStateOf(false) }
     val activity = LocalContext.current as? Activity
     val exo = viewModel.exoPlayer()
     val playFocus = remember { FocusRequester() }
+    val rootFocus = remember { FocusRequester() }
     val retryFocus = remember { FocusRequester() }
 
     DisposableEffect(Unit) {
@@ -100,8 +119,44 @@ fun SingScreen(
     LaunchedEffect(state.completed) {
         if (state.completed) runCatching { retryFocus.requestFocus() }
     }
+    LaunchedEffect(controlsVisible, interactionTick) {
+        if (controlsVisible) {
+            delay(5_000L)
+            controlsVisible = false
+            runCatching { rootFocus.requestFocus() }
+        }
+    }
+    LaunchedEffect(controlsVisible) {
+        if (controlsVisible && pendingRefocus) {
+            pendingRefocus = false
+            runCatching { playFocus.requestFocus() }
+        }
+    }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .focusRequester(rootFocus)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown) {
+                    interactionTick += 1
+                    if (!controlsVisible) {
+                        controlsVisible = true
+                        pendingRefocus = true
+                        revealPending = true
+                        return@onPreviewKeyEvent true
+                    }
+                    return@onPreviewKeyEvent false
+                }
+                if (event.type == KeyEventType.KeyUp && revealPending) {
+                    revealPending = false
+                    return@onPreviewKeyEvent true
+                }
+                false
+            },
+    ) {
         StageBackground(state.song, exo)
 
         Column(
@@ -143,20 +198,49 @@ fun SingScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                 }
-                ProgressBar(state.positionMs, state.durationMs)
-                Spacer(Modifier.height(10.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = formatSongDurationMs(state.positionMs),
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.86f),
+                        modifier = Modifier.width(40.dp),
+                    )
+                    KtvProgressBar(
+                        progress = if (state.durationMs > 0L) {
+                            (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = formatSongDurationMs(state.durationMs),
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.86f),
+                        modifier = Modifier.width(40.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
                 state.autoNextRemainingSec?.let { seconds ->
                     AutoNextRow(seconds, nextSongTitle, onCancel = viewModel::cancelAutoNext)
                     Spacer(Modifier.height(8.dp))
                 }
-                Controls(
-                    state = state,
-                    viewModel = viewModel,
-                    playFocus = playFocus,
-                    queueCount = queue.size,
-                    onQueue = { showQueue = true },
-                    onExit = onExit,
-                )
+                if (controlsVisible) {
+                    Box(Modifier.fillMaxWidth()) {
+                        Controls(
+                            state = state,
+                            viewModel = viewModel,
+                            playFocus = playFocus,
+                            queueCount = queue.size,
+                            onQueue = { showQueue = true },
+                            onExit = onExit,
+                        )
+                    }
+                }
             }
         }
 
@@ -310,16 +394,27 @@ private fun TopBar(state: PlayerUiState) {
             }
         }
         Column(horizontalAlignment = Alignment.End) {
+            qualityBadge(state.mediaSpec)?.let { badge ->
+                QualityBadgeTag(badge)
+                Spacer(Modifier.height(3.dp))
+            }
             Text(
                 text = modeLabel(song, state.melodyEnabled, state.audioTracks.size),
                 style = MaterialTheme.typography.titleMedium,
                 color = BaktvGold,
             )
-            Text(
-                text = "${formatSongDurationMs(state.positionMs)} / ${formatSongDurationMs(state.durationMs)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = BaktvTextPrimary.copy(alpha = 0.6f),
-            )
+            state.mediaSpec?.let { spec ->
+                val specText = formatMediaSpec(spec)
+                if (specText.isNotBlank()) {
+                    Text(
+                        text = specText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NeonCyan,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
@@ -333,66 +428,58 @@ private fun Controls(
     onQueue: () -> Unit,
     onExit: () -> Unit,
 ) {
+    val multiAudio = state.audioTracks.size > 1
+    val melodyLabel = when {
+        multiAudio -> "音轨 ${state.audioTrackIndex + 1}/${state.audioTracks.size}"
+        state.melodyEnabled -> "原唱"
+        else -> "伴唱"
+    }
     Row(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)),
+                ),
+            )
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ControlIconButton("↺", "重唱", viewModel::restart)
-        ControlIconButton(
-            icon = if (state.status == PlaybackStatus.PLAYING) "⏸" else "▶",
+        KtvControlIconButton(
+            icon = KtvControlIcon.RESTART,
+            label = "重唱",
+            onClick = viewModel::restart,
+        )
+        KtvControlIconButton(
+            icon = if (state.status == PlaybackStatus.PLAYING) KtvControlIcon.PAUSE else KtvControlIcon.PLAY,
             label = if (state.status == PlaybackStatus.PLAYING) "暂停" else "继续",
             onClick = viewModel::togglePlayPause,
             focusRequester = playFocus,
         )
-        val synth = state.song?.kind == MediaKind.SYNTH
-        val multiAudio = state.audioTracks.size > 1
-        ControlIconButton(
-            icon = "♪",
-            label = when {
-                synth -> if (state.melodyEnabled) "切到伴唱" else "切到原唱"
-                multiAudio -> "音轨 ${state.audioTrackIndex + 1}/${state.audioTracks.size}"
-                else -> "无伴唱轨"
-            },
+        KtvControlIconButton(
+            icon = KtvControlIcon.MIC,
+            label = melodyLabel,
             onClick = viewModel::toggleMelody,
-            enabled = synth || multiAudio,
+            active = !state.melodyEnabled || (multiAudio && state.audioTrackIndex != 0),
         )
-        ControlIconButton("⏭", "下一首", viewModel::next)
-        ControlIconButton("☰", "已点 ($queueCount)", onQueue)
+        KtvControlIconButton(
+            icon = KtvControlIcon.NEXT,
+            label = "切歌",
+            onClick = viewModel::next,
+        )
         Spacer(Modifier.weight(1f))
-        ControlIconButton("←", "返回", onExit)
-    }
-}
-
-@Composable
-private fun ControlIconButton(
-    icon: String,
-    label: String,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-    focusRequester: FocusRequester? = null,
-) {
-    FocusableSurface(
-        onClick = { if (enabled) onClick() },
-        modifier = Modifier
-            .width(96.dp)
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
-        shape = RoundedCornerShape(14.dp),
-        contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
-    ) {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = icon,
-                style = MaterialTheme.typography.headlineMedium,
-                color = if (enabled) BaktvTextPrimary else BaktvTextSecondary.copy(alpha = 0.4f),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (enabled) BaktvTextSecondary else BaktvTextSecondary.copy(alpha = 0.4f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        KtvControlIconButton(
+            icon = KtvControlIcon.LIST,
+            label = "已点",
+            onClick = onQueue,
+            badgeCount = queueCount,
+        )
+        KtvControlIconButton(
+            icon = KtvControlIcon.BACK,
+            label = "返回",
+            onClick = onExit,
+        )
     }
 }
 
@@ -483,31 +570,6 @@ private fun QueuePanel(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ProgressBar(positionMs: Long, durationMs: Long) {
-    val fraction = if (durationMs > 0L) {
-        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(5.dp)
-            .background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(3.dp)),
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth(fraction)
-                .height(5.dp)
-                .background(
-                    Brush.horizontalGradient(listOf(NeonMagenta, NeonCyan)),
-                    RoundedCornerShape(3.dp),
-                ),
-        )
     }
 }
 
@@ -612,6 +674,10 @@ private fun CompletedDialog(
 
 private fun modeLabel(song: Song, melodyEnabled: Boolean, audioTrackCount: Int): String = when (song.kind) {
     MediaKind.SYNTH -> if (melodyEnabled) "原唱" else "伴唱"
-    MediaKind.VIDEO -> if (audioTrackCount > 1) "MV · 可切原伴唱" else "MV"
-    MediaKind.AUDIO -> "音频"
+    MediaKind.VIDEO -> when {
+        audioTrackCount > 1 -> "MV · 原伴唱"
+        melodyEnabled -> "MV · 原唱"
+        else -> "MV · 伴唱（消音）"
+    }
+    MediaKind.AUDIO -> if (melodyEnabled) "音频 · 原唱" else "音频 · 伴唱（消音）"
 }

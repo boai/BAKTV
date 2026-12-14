@@ -44,6 +44,8 @@ data class Song(
     val remotePath: String? = null,
     /** 同名 .lrc 的 WebDAV 地址；按需下载，不随曲库索引批量拉取。 */
     val lrcUrl: String? = null,
+    /** 已知技术规格（本地导入/内置曲目）；NAS/在线在播放时识别并缓存。 */
+    val spec: MediaSpec? = null,
 )
 
 /** 在线曲库目录文件（catalog.json）的根结构。 */

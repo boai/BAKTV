@@ -7,6 +7,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import com.boai.baktv.data.builtin.BuiltinSongs
+import com.boai.baktv.data.model.MediaSpec
 import com.boai.baktv.data.model.Song
 import com.boai.baktv.playback.PlaybackEngine
 import com.boai.baktv.playback.PlaybackState
@@ -71,6 +72,12 @@ class SynthPlayer(
             status = PlaybackStatus.READY,
             durationMs = result.durationMs,
             melodyEnabled = melodyGain > 0f,
+            mediaSpec = MediaSpec(
+                audioCodec = "PCM 合成",
+                sampleRateHz = result.sampleRate,
+                bitDepth = 16,
+                channels = 2,
+            ),
         )
     }
 

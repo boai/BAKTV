@@ -15,6 +15,9 @@ data class NowPlayingBarUi(
     val isPlaying: Boolean = false,
     val canToggleMelody: Boolean = false,
     val melodyEnabled: Boolean = true,
+    val melodyActionLabel: String = "切换原伴唱",
+    val specLabel: String? = null,
+    val qualityBadge: QualityBadge? = null,
     val queueCount: Int = 0,
     val idleContinueTitle: String? = null,
     val idleContinuePositionMs: Long = 0L,
@@ -41,6 +44,8 @@ fun nowPlayingBarUi(
     } else {
         0f
     }
+    val multiAudio = player.audioTracks.size > 1
+    val melodyEnabled = if (multiAudio) player.audioTrackIndex == 0 else player.melodyEnabled
     return NowPlayingBarUi(
         visible = true,
         title = song.title,
@@ -48,8 +53,15 @@ fun nowPlayingBarUi(
         statusLabel = statusLabel(player.status),
         progress = progress,
         isPlaying = player.status == PlaybackStatus.PLAYING,
-        canToggleMelody = song.kind == MediaKind.SYNTH || player.audioTracks.size > 1,
-        melodyEnabled = if (song.kind == MediaKind.SYNTH) player.melodyEnabled else player.audioTrackIndex == 0,
+        canToggleMelody = true,
+        melodyEnabled = melodyEnabled,
+        melodyActionLabel = when {
+            multiAudio -> "音轨 ${player.audioTrackIndex + 1}/${player.audioTracks.size}"
+            melodyEnabled -> "切到伴唱"
+            else -> "切到原唱"
+        },
+        specLabel = player.mediaSpec?.let(::formatMediaSpec)?.takeIf { it.isNotBlank() },
+        qualityBadge = qualityBadge(player.mediaSpec),
         queueCount = queueCount,
         ended = player.status == PlaybackStatus.ENDED,
     )

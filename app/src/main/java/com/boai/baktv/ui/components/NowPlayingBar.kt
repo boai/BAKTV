@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -44,19 +45,7 @@ fun NowPlayingBar(
             .padding(horizontal = 32.dp, vertical = 8.dp),
     ) {
         if (ui.title != null) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(2.dp)),
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(ui.progress)
-                        .height(4.dp)
-                        .background(NeonCyan, RoundedCornerShape(2.dp)),
-                )
-            }
+            KtvProgressBar(progress = ui.progress)
             Spacer(Modifier.height(8.dp))
         }
         Row(
@@ -66,13 +55,20 @@ fun NowPlayingBar(
             Column(Modifier.weight(1f)) {
                 val title = ui.title ?: ui.idleContinueTitle
                 if (title != null) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = BaktvTextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = BaktvTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        ui.qualityBadge?.let { badge ->
+                            Spacer(Modifier.width(6.dp))
+                            QualityBadgeTag(badge)
+                        }
+                    }
                 }
                 Text(
                     text = subtitle(ui),
@@ -95,7 +91,7 @@ fun NowPlayingBar(
                 FocusableButton(label = if (ui.isPlaying) "暂停" else "继续", onClick = onTogglePlay)
                 if (ui.canToggleMelody) {
                     FocusableButton(
-                        label = "切换原伴唱",
+                        label = ui.melodyActionLabel,
                         onClick = onToggleMelody,
                     )
                 }
@@ -111,6 +107,7 @@ fun NowPlayingBar(
 private fun subtitle(ui: NowPlayingBarUi): String = when {
     ui.title != null -> listOfNotNull(
         ui.artist,
+        ui.specLabel?.takeIf { it.isNotBlank() },
         ui.statusLabel.takeIf { it.isNotBlank() },
     ).joinToString(" · ")
     ui.idleContinueTitle != null -> "上次唱到 ${formatSongDurationMs(ui.idleContinuePositionMs)} · 已点 ${ui.queueCount} 首"

@@ -65,14 +65,43 @@ class NowPlayingBarStateTest {
     }
 
     @Test
-    fun `视频不可切换原唱伴唱`() {
-        val ui = nowPlayingBarUi(
-            PlayerUiState(song = song(kind = MediaKind.VIDEO), status = PlaybackStatus.PLAYING),
+    fun `单音轨视频也能切换原唱与伴唱消音且按钮文案随状态变化`() {
+        val original = nowPlayingBarUi(
+            PlayerUiState(song = song(kind = MediaKind.VIDEO), status = PlaybackStatus.PLAYING, melodyEnabled = true),
             queueCount = 0,
             continueSong = null,
             continuePositionMs = 0L,
         )
-        assertFalse(ui.canToggleMelody)
+        assertTrue(original.canToggleMelody)
+        assertTrue(original.melodyEnabled)
+        assertEquals("切到伴唱", original.melodyActionLabel)
+
+        val accompaniment = nowPlayingBarUi(
+            PlayerUiState(song = song(kind = MediaKind.VIDEO), status = PlaybackStatus.PLAYING, melodyEnabled = false),
+            queueCount = 0,
+            continueSong = null,
+            continuePositionMs = 0L,
+        )
+        assertTrue(accompaniment.canToggleMelody)
+        assertFalse(accompaniment.melodyEnabled)
+        assertEquals("切到原唱", accompaniment.melodyActionLabel)
+    }
+
+    @Test
+    fun `多音轨视频按钮显示当前音轨`() {
+        val ui = nowPlayingBarUi(
+            PlayerUiState(
+                song = song(kind = MediaKind.VIDEO),
+                status = PlaybackStatus.PLAYING,
+                audioTracks = listOf("原唱", "伴唱"),
+                audioTrackIndex = 1,
+            ),
+            queueCount = 0,
+            continueSong = null,
+            continuePositionMs = 0L,
+        )
+        assertTrue(ui.canToggleMelody)
+        assertEquals("音轨 2/2", ui.melodyActionLabel)
     }
 
     @Test
