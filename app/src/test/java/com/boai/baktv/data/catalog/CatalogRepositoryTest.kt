@@ -58,10 +58,12 @@ class CatalogRepositoryTest {
         remote: CatalogRemote,
         settings: FakeSettings = FakeSettings(),
         localSongs: MutableStateFlow<List<Song>> = MutableStateFlow(emptyList()),
+        discoveredOnline: MutableStateFlow<List<Song>> = MutableStateFlow(emptyList()),
         scope: CoroutineScope,
     ) = CatalogRepository(
         builtin = listOf(builtin),
         localSongs = localSongs,
+        discoveredOnline = discoveredOnline,
         remote = remote,
         cache = cache,
         settings = settings,
@@ -149,6 +151,33 @@ class CatalogRepositoryTest {
 
         assertTrue(repo.songs.value.any { it.id == "l1" })
         assertTrue(repo.songs.value.any { it.id == "b1" })
+    }
+
+    @Test
+    fun `在线搜索发现的歌曲自动合并进曲库并可按 id 查找`() = runTest {
+        val discovered = MutableStateFlow<List<Song>>(emptyList())
+        val repo = repository(
+            cache = cacheWith(null),
+            remote = object : CatalogRemote {
+                override suspend fun fetchBest(urls: List<String>): Catalog = Catalog()
+            },
+            discoveredOnline = discovered,
+            scope = backgroundScope,
+        )
+        repo.load()
+
+        val bili = Song(
+            id = "bili:BV1zZ4y1P78r",
+            title = "晴天 KTV",
+            artist = "周杰伦",
+            source = SongSource.ONLINE,
+        )
+        discovered.value = listOf(bili)
+        assertEquals("晴天 KTV", repo.findById(bili.id)?.title)
+        runCurrent()
+
+        assertTrue(repo.songs.value.any { it.id == bili.id })
+        assertEquals(2, repo.status.value.count)
     }
 
     @Test

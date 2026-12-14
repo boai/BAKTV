@@ -33,12 +33,13 @@ import java.util.concurrent.TimeUnit
 /**
  * Media3 播放引擎：在线 URL、NAS WebDAV 与本地文件共用。
  *
- * NAS 场景下 OkHttp 数据源会在请求时向 [authProvider] 查询 Basic Auth，
- * 只在目标主机匹配时附加凭据，不会把 NAS 密码发给在线曲库。
+ * [headerProvider] 按请求地址与当前歌曲 id 提供请求头：
+ * - NAS 主机才附加 Basic Auth，不会把 NAS 密码发给在线曲库；
+ * - B 站在线视频附加浏览器 UA 与站内 Referer，否则 CDN 会返回 403。
  */
 class MediaPlayerEngine(
     context: Context,
-    private val authProvider: (String) -> String? = { null },
+    private val headerProvider: (String, String?) -> Map<String, String> = { _, _ -> emptyMap() },
 ) : PlaybackEngine {
 
     private val appContext = context.applicationContext
@@ -46,15 +47,19 @@ class MediaPlayerEngine(
     private val _state = MutableStateFlow(PlaybackState())
     override val state = _state.asStateFlow()
 
+    @Volatile
+    private var currentSongId: String? = null
+
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
         .addInterceptor { chain ->
             val request = chain.request()
-            val auth = authProvider(request.url.toString())
+            val headers = headerProvider(request.url.toString(), currentSongId)
             val next = request.newBuilder()
-                .header("User-Agent", "BAKTV/2.0 (Android TV)")
-            if (!auth.isNullOrBlank()) next.header("Authorization", auth)
+            val hasUserAgent = headers.keys.any { it.equals("User-Agent", ignoreCase = true) }
+            if (!hasUserAgent) next.header("User-Agent", "BAKTV/2.0 (Android TV)")
+            headers.forEach { (name, value) -> next.header(name, value) }
             chain.proceed(next.build())
         }
         .build()
@@ -148,6 +153,7 @@ class MediaPlayerEngine(
             }
             audioGroups = emptyList()
             audioOptions = emptyList()
+            currentSongId = song.id
             _state.value = PlaybackState(
                 song = song,
                 status = PlaybackStatus.PREPARING,
@@ -212,6 +218,7 @@ class MediaPlayerEngine(
 
     override fun release() {
         stopPolling()
+        currentSongId = null
         val exo = player
         player = null
         if (Looper.myLooper() == Looper.getMainLooper()) {

@@ -28,10 +28,12 @@ fun TvKeyboard(
     onBackspace: () -> Unit,
     onConfirm: () -> Unit,
     firstFocusRequester: FocusRequester? = null,
+    showSymbols: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val rows = if (showSymbols) TvKeyboardLayout.rows + listOf(TvKeyboardLayout.SYMBOL_KEYS) else TvKeyboardLayout.rows
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        TvKeyboardLayout.rows.forEachIndexed { rowIndex, row ->
+        rows.forEachIndexed { rowIndex, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEachIndexed { colIndex, label ->
                     KeyButton(

@@ -16,4 +16,16 @@ class TvKeyboardLayoutTest {
         assertTrue(keys.contains(TvKeyboardLayout.CONFIRM))
         assertEquals(keys.size, keys.toSet().size)
     }
+
+    @Test
+    fun `URL 符号键包含地址所需字符且不重复`() {
+        val symbols = TvKeyboardLayout.SYMBOL_KEYS
+        val required = listOf(":", "/", ".", "-", "_", "@")
+        assertTrue("缺少符号：${required - symbols.toSet()}", symbols.containsAll(required))
+        assertEquals(symbols.size, symbols.toSet().size)
+        val all = TvKeyboardLayout.rows.flatten() + symbols
+        assertEquals(symbols.size, symbols.distinct().size)
+        assertTrue("符号不应与主键盘重复", symbols.none { it in TvKeyboardLayout.rows.flatten() })
+        assertEquals(all.size, all.toSet().size)
+    }
 }

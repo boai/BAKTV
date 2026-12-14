@@ -45,6 +45,8 @@ import com.boai.baktv.ui.screens.browse.LanguageListScreen
 import com.boai.baktv.ui.screens.browse.LanguageSongsScreen
 import com.boai.baktv.ui.screens.home.HomeScreen
 import com.boai.baktv.ui.screens.home.HomeViewModel
+import com.boai.baktv.ui.screens.online.OnlineScreen
+import com.boai.baktv.ui.screens.online.OnlineViewModel
 import com.boai.baktv.ui.screens.queue.QueueScreen
 import com.boai.baktv.ui.screens.queue.QueueViewModel
 import com.boai.baktv.ui.screens.search.SearchScreen
@@ -66,6 +68,7 @@ import java.time.format.DateTimeFormatter
 /** 页面栈；演唱页全屏，离开时继续播放。 */
 sealed class Screen {
     object Home : Screen()
+    object Online : Screen()
     object Search : Screen()
     object Queue : Screen()
     object Settings : Screen()
@@ -85,6 +88,7 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
     var toast by remember { mutableStateOf<String?>(null) }
 
     val homeVm = remember { HomeViewModel(container) }
+    val onlineVm = remember { OnlineViewModel(container) }
     val searchVm = remember { SearchViewModel(container) }
     val browseVm = remember { BrowseViewModel(container) }
     val queueVm = remember { QueueViewModel(container) }
@@ -172,6 +176,7 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
                 current = current,
                 queueCount = queueEntries.size,
                 onHome = { backStack.clear(); backStack.add(Screen.Home) },
+                onOnline = { push(Screen.Online) },
                 onSearch = { push(Screen.Search) },
                 onArtists = { push(Screen.ArtistList) },
                 onFavorites = { push(Screen.Favorites) },
@@ -192,9 +197,16 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
                         Screen.Home -> HomeScreen(
                             viewModel = homeVm,
                             onSearch = { push(Screen.Search) },
+                            onOnline = { push(Screen.Online) },
                             onQueue = { push(Screen.Queue) },
                             onSettings = { push(Screen.Settings) },
                             onOpenRemote = { showRemote = true },
+                            onEnqueue = ::enqueue,
+                        )
+
+                        Screen.Online -> OnlineScreen(
+                            viewModel = onlineVm,
+                            onSearch = { push(Screen.Search) },
                             onEnqueue = ::enqueue,
                         )
 
@@ -220,6 +232,7 @@ fun AppNav(container: AppContainer, initialScreen: Screen = Screen.Home) {
                         Screen.Settings -> SettingsScreen(
                             viewModel = settingsVm,
                             onBack = { pop() },
+                            onOpenRemote = { showRemote = true },
                         )
 
                         Screen.ArtistList -> ArtistListScreen(
@@ -306,7 +319,7 @@ private fun KtvToast(message: String?) {
 }
 
 private fun showSideQueue(screen: Screen): Boolean = when (screen) {
-    Screen.Home, Screen.ArtistList, Screen.Favorites,
+    Screen.Home, Screen.Online, Screen.ArtistList, Screen.Favorites,
     Screen.LanguageList, is Screen.ArtistSongs, is Screen.LanguageSongs -> true
     else -> false
 }
@@ -316,6 +329,7 @@ private fun KtvRail(
     current: Screen,
     queueCount: Int,
     onHome: () -> Unit,
+    onOnline: () -> Unit,
     onSearch: () -> Unit,
     onArtists: () -> Unit,
     onFavorites: () -> Unit,
@@ -334,6 +348,7 @@ private fun KtvRail(
         Text("家庭 KTV", fontSize = 9.sp, color = BaktvTextSecondary)
         Spacer(Modifier.height(14.dp))
         RailItem("点歌", current == Screen.Home, onHome)
+        RailItem("在线", current == Screen.Online, onOnline)
         RailItem("歌手", current == Screen.ArtistList || current is Screen.ArtistSongs, onArtists)
         RailItem("搜索", current == Screen.Search, onSearch)
         RailItem("已点 ${if (queueCount > 0) queueCount else ""}", current == Screen.Queue, onQueue)
@@ -412,6 +427,7 @@ private fun KtvTopBar(
 
 private fun pageTitle(screen: Screen): String = when (screen) {
     Screen.Home -> "点歌台"
+    Screen.Online -> "在线点歌"
     Screen.Search -> "搜索点歌"
     Screen.Queue -> "已点"
     Screen.Settings -> "设置"

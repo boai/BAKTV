@@ -54,12 +54,14 @@ class PlayerControllerTest {
         override val state = MutableStateFlow(PlaybackState())
         val prepareCounts = mutableMapOf<String, Int>()
         val prepareStarted = mutableListOf<String>()
+        val preparedSongs = mutableListOf<Song>()
         val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
         var playCount = 0
         var releaseCount = 0
 
         override suspend fun prepare(song: Song) {
             prepareStarted += song.id
+            preparedSongs += song
             gates[song.id]?.await()
             if (song.id == failSongId) error("prepare failed")
             prepareCounts[song.id] = (prepareCounts[song.id] ?: 0) + 1
@@ -164,6 +166,7 @@ class PlayerControllerTest {
         scope: CoroutineScope,
         songs: List<Song>,
         lyrics: LyricsProvider = FakeLyrics(),
+        songResolver: (suspend (Song) -> Song)? = null,
         factory: (Song) -> PlaybackEngine,
     ) = PlayerController(
         queue = queue,
@@ -171,6 +174,7 @@ class PlayerControllerTest {
         engineFactory = { song -> factory(song) },
         lyricsProvider = lyrics,
         settings = FakeSettings(),
+        songResolver = songResolver,
         scope = scope,
         autoNextDelayMs = 1_000L,
     )
@@ -369,6 +373,87 @@ class PlayerControllerTest {
 
         assertEquals(1, engine.playCount)
         assertEquals(1, lyrics.calls)
+        assertEquals(PlaybackStatus.PLAYING, controller.uiState.value.status)
+    }
+
+    @Test
+    fun `在线点播无播放地址时先解析出媒体地址再交给引擎`() = runTest {
+        val engine = FakeEngine()
+        val bili = Song(
+            id = "bili:BV1zZ4y1P78r",
+            title = "晴天 KTV",
+            artist = "周杰伦",
+            source = SongSource.ONLINE,
+            kind = MediaKind.VIDEO,
+        )
+        var resolvedCount = 0
+        val controller = controllerWithFactory(
+            queue = FakeQueue(),
+            scope = backgroundScope,
+            songs = listOf(bili),
+            songResolver = { song ->
+                resolvedCount += 1
+                song.copy(mediaUrl = "https://cdn.example/${song.id}.mp4", durationSec = 296)
+            },
+            factory = { engine },
+        )
+
+        controller.playSong(bili)
+        runCurrent()
+
+        assertEquals(1, resolvedCount)
+        assertEquals(PlaybackStatus.PLAYING, controller.uiState.value.status)
+        assertEquals("https://cdn.example/bili:BV1zZ4y1P78r.mp4", engine.preparedSongs.single().mediaUrl)
+        assertEquals("https://cdn.example/bili:BV1zZ4y1P78r.mp4", controller.uiState.value.song?.mediaUrl)
+    }
+
+    @Test
+    fun `在线点播解析失败时进入错误状态并给出原因`() = runTest {
+        val engine = FakeEngine()
+        val bili = Song(
+            id = "bili:BV1zZ4y1P78r",
+            title = "晴天 KTV",
+            artist = "周杰伦",
+            source = SongSource.ONLINE,
+            kind = MediaKind.VIDEO,
+        )
+        val controller = controllerWithFactory(
+            queue = FakeQueue(),
+            scope = backgroundScope,
+            songs = listOf(bili),
+            songResolver = { error("网络超时") },
+            factory = { engine },
+        )
+
+        controller.playSong(bili)
+        runCurrent()
+
+        assertEquals(PlaybackStatus.ERROR, controller.uiState.value.status)
+        assertTrue(controller.uiState.value.error!!.contains("在线视频解析失败"))
+        assertTrue(controller.uiState.value.error!!.contains("网络超时"))
+        assertEquals(0, engine.playCount)
+        assertTrue(engine.prepareStarted.isEmpty())
+    }
+
+    @Test
+    fun `已有播放地址的在线歌曲不调用解析器`() = runTest {
+        val engine = FakeEngine()
+        var resolvedCount = 0
+        val controller = controllerWithFactory(
+            queue = FakeQueue(),
+            scope = backgroundScope,
+            songs = listOf(onlineAudio("s1")),
+            songResolver = { song ->
+                resolvedCount += 1
+                song
+            },
+            factory = { engine },
+        )
+
+        controller.playSong(onlineAudio("s1"))
+        runCurrent()
+
+        assertEquals(0, resolvedCount)
         assertEquals(PlaybackStatus.PLAYING, controller.uiState.value.status)
     }
 }

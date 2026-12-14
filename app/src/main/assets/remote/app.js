@@ -1,6 +1,6 @@
 (function () {
   var BASE = location.pathname.charAt(location.pathname.length - 1) === "/" ? location.pathname : location.pathname + "/";
-  var state = null, results = [], filter = "all", tab = "pick", searchTimer = null, busy = false;
+  var state = null, results = [], filter = "all", tab = "pick", searchTimer = null, busy = false, loadSeq = 0;
   var SOURCE = { NAS: "NAS", LOCAL: "本机", ONLINE: "在线", BUILTIN: "内置" };
   function el(id) { return document.getElementById(id); }
   function esc(v) {
@@ -128,15 +128,47 @@
 
   function load() {
     var q = el("q").value.trim();
+    var seq = ++loadSeq;
+    var note = el("onlineStatus");
     var path = (filter === "all" || q) ? "api/search?q=" + encodeURIComponent(q) : "api/library?filter=" + encodeURIComponent(filter);
     if (filter !== "all" && !q) path = "api/library?filter=" + encodeURIComponent(filter);
     api(path).then(function (r) {
+      if (seq !== loadSeq) return;
       results = r.songs || [];
       if (filter !== "all" && q) {
         results = results.filter(function (s) { return String(s.source).toLowerCase() === filter; });
       }
       renderResults();
-    }).catch(function (e) { toast(e.message); });
+      var allowOnline = q && (filter === "all" || filter === "online");
+      if (!allowOnline) { note.textContent = ""; return; }
+      note.textContent = "正在在线搜索 KTV 曲库…";
+      api("api/online-search?q=" + encodeURIComponent(q)).then(function (o) {
+        if (seq !== loadSeq) return;
+        var seen = {};
+        results.forEach(function (s) { seen[s.id] = true; });
+        (o.songs || []).forEach(function (s) {
+          if (!seen[s.id]) { seen[s.id] = true; results.push(s); }
+        });
+        if (filter !== "all") {
+          results = results.filter(function (s) { return String(s.source).toLowerCase() === filter; });
+        }
+        renderResults();
+        if (o.error) {
+          note.innerHTML = '<span style="color:#ffb84d">' + esc(o.error) + "</span>";
+        } else if (o.songs && o.songs.length) {
+          note.textContent = "在线找到 " + o.songs.length + " 首" + (o.keyword ? "（" + o.keyword + "）" : "");
+        } else {
+          note.textContent = "在线未找到结果，可换个歌名或拼音再试";
+        }
+      }).catch(function (e) {
+        if (seq !== loadSeq) return;
+        note.innerHTML = '<span style="color:#ffb84d">在线搜索失败：' + esc(e.message) + "</span>";
+      });
+    }).catch(function (e) {
+      if (seq !== loadSeq) return;
+      note.textContent = "";
+      toast(e.message);
+    });
   }
 
   function refresh() {

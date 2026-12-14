@@ -43,20 +43,12 @@ import com.boai.baktv.ui.theme.BaktvTextSecondary
 import com.boai.baktv.ui.theme.NeonCyan
 import com.boai.baktv.ui.theme.NeonMagenta
 
-private enum class LibraryFilter(val label: String) {
-    All("全部"),
-    Nas("NAS"),
-    Local("本机"),
-    Online("在线"),
-    Favorite("收藏"),
-    Builtin("内置"),
-}
-
 /** KTV 点歌台：搜索入口 + 来源筛选 + 整行点歌。 */
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
     onSearch: () -> Unit,
+    onOnline: () -> Unit,
     onQueue: () -> Unit,
     onSettings: () -> Unit,
     onOpenRemote: () -> Unit,
@@ -69,16 +61,7 @@ fun HomeScreen(
     var focusApplied by remember { mutableStateOf(false) }
 
     val all = state.allSongs
-    val realSongs = all.filter { it.source != SongSource.BUILTIN }
-    val filtered = when (filter) {
-        // 默认只展示真实曲库（NAS/本机/在线）；没有任何真实歌曲时才回退到内置演示曲。
-        LibraryFilter.All -> if (realSongs.isEmpty()) all else realSongs
-        LibraryFilter.Nas -> all.filter { it.source == SongSource.NAS }
-        LibraryFilter.Local -> all.filter { it.source == SongSource.LOCAL }
-        LibraryFilter.Online -> all.filter { it.source == SongSource.ONLINE }
-        LibraryFilter.Favorite -> all.filter { it.id in state.favoriteIds }
-        LibraryFilter.Builtin -> all.filter { it.source == SongSource.BUILTIN }
-    }.sortedWith(compareBy({ it.artist }, { it.title }))
+    val filtered = filterLibrary(all, filter, state.favoriteIds)
 
     LaunchedEffect(all.size, filter, filtered.size) {
         if (!focusApplied && filtered.isNotEmpty()) {
@@ -97,7 +80,8 @@ fun HomeScreen(
             Column(Modifier.weight(1f)) {
                 Text("点歌台", fontSize = 30.sp, fontWeight = FontWeight.Black, color = BaktvTextPrimary)
                 Text(
-                    "共 ${all.size} 首 · NAS ${all.count { it.source == SongSource.NAS }} · " +
+                    "共 ${all.size} 首 · 在线 ${all.count { it.source == SongSource.ONLINE }} · " +
+                        "NAS ${all.count { it.source == SongSource.NAS }} · " +
                         "本机 ${all.count { it.source == SongSource.LOCAL }} · " +
                         "已点 ${state.queueCount} 首",
                     fontSize = 12.sp,
@@ -124,7 +108,7 @@ fun HomeScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("🔍", fontSize = 18.sp)
                 Text(
-                    "  搜索歌名 / 歌手 / 拼音首字母 / 5 位点歌编号",
+                    "  搜歌名 / 歌手 / 拼音首字母 / 在线搜歌（如 qingtian）",
                     fontSize = 15.sp,
                     color = BaktvTextSecondary,
                 )
@@ -133,11 +117,33 @@ fun HomeScreen(
             }
         }
 
+        Spacer(Modifier.height(8.dp))
+
+        FocusableSurface(
+            onClick = onOnline,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            containerColor = NeonCyan.copy(alpha = 0.08f),
+            focusedColor = NeonCyan.copy(alpha = 0.22f),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("🌐", fontSize = 17.sp)
+                Text(
+                    "  在线点歌：打开就能看到联网 KTV 歌曲（经典老歌 / 歌手 / 拼音搜索）",
+                    fontSize = 14.sp,
+                    color = NeonCyan,
+                )
+                Spacer(Modifier.weight(1f))
+                Text("按确认进入", fontSize = 11.sp, color = NeonCyan)
+            }
+        }
+
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             LibraryFilter.entries.forEach { item ->
                 FilterChip(
-                    label = filterLabel(item, all, state.favoriteIds),
+                    label = "${item.label} ${libraryFilterCount(item, all, state.favoriteIds)}",
                     selected = filter == item,
                     onClick = {
                         filter = item
@@ -174,29 +180,18 @@ fun HomeScreen(
                     LibraryFilter.Builtin -> "没有内置曲目"
                     LibraryFilter.All -> "曲库还是空的"
                 },
-                emptyHint = if (filter == LibraryFilter.Nas) {
-                    "点右上角「手机点歌」，用手机扫码打开后进入「曲库/NAS」填写 WebDAV 地址。"
-                } else {
-                    "把 KTV MV 放到 NAS，或在手机点歌页配置 NAS WebDAV，扫描后会自动出现在这里。"
+                emptyHint = when (filter) {
+                    LibraryFilter.Nas ->
+                        "点右上角「手机点歌」，用手机扫码打开后进入「曲库/NAS」填写 WebDAV 地址。"
+                    LibraryFilter.Online -> "点上方搜索框，输入歌名或拼音在线搜 KTV（如 qingtian / hktk）。"
+                    else ->
+                        "把 KTV MV 放到 NAS，或在手机点歌页配置 NAS WebDAV；也可以直接在线搜索点歌。"
                 },
                 favoriteIds = state.favoriteIds.toSet(),
                 onToggleFavorite = { song -> viewModel.toggleFavorite(song.id) },
             )
         }
     }
-}
-
-private fun filterLabel(filter: LibraryFilter, songs: List<Song>, favorites: List<String>): String {
-    val realCount = songs.count { it.source != SongSource.BUILTIN }
-    val count = when (filter) {
-        LibraryFilter.All -> if (realCount == 0) songs.size else realCount
-        LibraryFilter.Nas -> songs.count { it.source == SongSource.NAS }
-        LibraryFilter.Local -> songs.count { it.source == SongSource.LOCAL }
-        LibraryFilter.Online -> songs.count { it.source == SongSource.ONLINE }
-        LibraryFilter.Favorite -> favorites.size
-        LibraryFilter.Builtin -> songs.count { it.source == SongSource.BUILTIN }
-    }
-    return "${filter.label} $count"
 }
 
 @Composable

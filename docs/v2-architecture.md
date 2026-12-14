@@ -55,16 +55,17 @@ UI (Compose TV / WebView)
 - KTV 壳（左导航/歌单编号/右侧已点/底部播放条）+ 点歌即播语义。
 - NAS WebDAV 配置、递归扫描、文件名清洗、同名 LRC、索引缓存、播放鉴权。
 - 视频多音轨原伴唱切换（Media3 TrackSelectionOverride）。
-- 手机点歌网页（搜索/队列/控制/NAS/导入）+ 电视二维码 + UDP 发现。
+- 手机点歌网页（搜索/队列/控制/NAS/导入）+ 在线 KTV 搜索（B 站公开视频，拼音转中文，点播时解析播放流）+ 电视二维码 + UDP 发现。
 - 手机 APK 角色（自动发现 + WebView 遥控）。
 - 直链导入到本机曲库；开放目录保留。
-- 单测：WebDAV XML、KTV 文件名、点歌编号/搜索；构建 APK。
+- 首页「全部」包含内置曲目，顶部总数与各来源筛选计数一致。
+- 单测：WebDAV XML、KTV 文件名、点歌编号/搜索、在线解析/来源/仓库/播放解析、首页筛选计数；构建 APK。
 
 未完成（明确留到下一阶段）：
 
 - SMB/NFS 直连，Jellyfin/Emby/Plex 媒体库接口。
 - 原生 Compose 手机遥控（当前 WebView）。
-- 在线商业音源/yt-dlp 集成（当前只做开放曲库 + 直链导入）。
+- 多在线源的歌库适配（当前为 B 站公开接口；Agora 内容中心等授权曲库需额外凭据）。
 - 本地转码/音轨提取（AC3/DTS → AAC）。
 - 已唱历史、评分、麦克风、升降调、均衡器。
 
@@ -77,6 +78,9 @@ UI (Compose TV / WebView)
 | `data/nas/NasRepository.kt` | 扫描、索引、LRC、鉴权 |
 | `data/nas/KtvFileName.kt` | KTV 文件名清洗 |
 | `data/remote/RemoteServer.kt` | 手机网页与 JSON API |
+| `data/online/BilibiliSource.kt` / `BilibiliParser.kt` | 在线搜索、拼音转中文、播放地址解析 |
+| `data/online/OnlineSearchRepository.kt` | 发现过的在线曲目登记与持久化 |
+| `data/online/OnlineMediaHeaders.kt` | 在线视频播放请求头（UA/Referer） |
 | `data/remote/RemoteController.kt` | 服务生命周期 |
 | `data/remote/RemoteDiscoveryClient.kt` | 手机 UDP 发现 |
 | `playback/MediaPlayerEngine.kt` | NAS 鉴权 + 多音轨 |

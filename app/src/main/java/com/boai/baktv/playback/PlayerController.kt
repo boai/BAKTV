@@ -50,6 +50,7 @@ class PlayerController(
     private val lyricsProvider: LyricsProvider,
     private val settings: PlayerSettings,
     private val scope: CoroutineScope,
+    private val songResolver: (suspend (Song) -> Song)? = null,
     private val autoNextDelayMs: Long = 8_000L,
 ) {
 
@@ -167,7 +168,31 @@ class PlayerController(
             lyrics = immediateLyrics,
         )
 
-        val newEngine = engineFactory.create(song)
+        var playable = song
+        if (songResolver != null && playable.mediaUrl.isNullOrBlank()) {
+            val resolved = attempt { songResolver.invoke(playable) }
+            if (gen != generation) return
+            if (resolved.isFailure) {
+                _uiState.update {
+                    it.copy(
+                        status = PlaybackStatus.ERROR,
+                        error = "在线视频解析失败：${resolved.exceptionOrNull()?.message ?: "未知错误"}",
+                    )
+                }
+                return
+            }
+            playable = resolved.getOrThrow()
+            currentSong = playable
+            _uiState.update {
+                it.copy(
+                    song = playable,
+                    durationMs = (playable.durationSec ?: 0) * 1000L,
+                    lyrics = playable.lrc?.let { text -> LrcParser.parse(text) } ?: it.lyrics,
+                )
+            }
+        }
+
+        val newEngine = engineFactory.create(playable)
         if (gen != generation) {
             newEngine.release()
             return
@@ -182,7 +207,7 @@ class PlayerController(
         }
         newEngine.setMelodyEnabled(melody)
 
-        val prepared = attempt { newEngine.prepare(song) }
+        val prepared = attempt { newEngine.prepare(playable) }
         if (gen != generation) {
             newEngine.release()
             return
@@ -203,14 +228,14 @@ class PlayerController(
             return
         }
         newEngine.play()
-        scope.launch { attempt { settings.setContinue(song.id, startAtMs) } }
+        scope.launch { attempt { settings.setContinue(playable.id, startAtMs) } }
 
         // 歌词不阻塞播放：内置合成与视频不查 LRCLIB，其余无歌词曲目后台拉取
-        if (song.lrc == null && song.kind != MediaKind.SYNTH &&
-            (song.kind != MediaKind.VIDEO || !song.lrcUrl.isNullOrBlank())
+        if (playable.lrc == null && playable.kind != MediaKind.SYNTH &&
+            (playable.kind != MediaKind.VIDEO || !playable.lrcUrl.isNullOrBlank())
         ) {
             lyricsJob = scope.launch {
-                val lyrics = attempt { lyricsProvider.lyricsFor(song) }.getOrDefault(emptyList())
+                val lyrics = attempt { lyricsProvider.lyricsFor(playable) }.getOrDefault(emptyList())
                 if (gen == generation && lyrics.isNotEmpty()) {
                     _uiState.update { it.copy(lyrics = lyrics) }
                 }

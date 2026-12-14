@@ -17,6 +17,10 @@ import com.boai.baktv.data.nas.NasRepository
 import com.boai.baktv.data.nas.WebDavClient
 import com.boai.baktv.data.model.Catalog
 import com.boai.baktv.data.model.MediaKind
+import com.boai.baktv.data.model.SongSource
+import com.boai.baktv.data.online.BilibiliSource
+import com.boai.baktv.data.online.OnlineMediaHeaders
+import com.boai.baktv.data.online.OnlineSearchRepository
 import com.boai.baktv.data.queue.QueueRepository
 import com.boai.baktv.data.remote.RemoteController
 import com.boai.baktv.data.settings.SettingsRepository
@@ -80,10 +84,21 @@ class AppContainer(context: Context) {
         json = json,
         indexFile = File(appContext.filesDir, "nas-library.json"),
     )
+    val onlineSearch = OnlineSearchRepository(
+        source = BilibiliSource(
+            client = client.newBuilder()
+                .connectTimeout(6, TimeUnit.SECONDS)
+                .readTimeout(10, TimeUnit.SECONDS)
+                .build(),
+        ),
+        json = json,
+        file = File(appContext.filesDir, "online-discovered.json"),
+    )
     val catalog = CatalogRepository(
         builtin = BuiltinSongs.songs,
         localSongs = localLibrary.songs,
         nasSongs = nas.songs,
+        discoveredOnline = onlineSearch.songs,
         remote = HttpCatalogRemote(client, json),
         cache = CatalogCache(File(appContext.filesDir, "catalog.json"), json),
         settings = settings,
@@ -96,7 +111,12 @@ class AppContainer(context: Context) {
         if (song.kind == MediaKind.SYNTH) {
             SynthPlayer(appContext)
         } else {
-            MediaPlayerEngine(appContext) { url -> nas.authHeaderFor(url) }
+            MediaPlayerEngine(appContext) { url, songId ->
+                buildMap {
+                    nas.authHeaderFor(url)?.let { put("Authorization", it) }
+                    putAll(OnlineMediaHeaders.forRequest(url, songId))
+                }
+            }
         }
     }
 
@@ -107,6 +127,13 @@ class AppContainer(context: Context) {
         lyricsProvider = DefaultLyricsProvider(lyrics, nas),
         settings = settings,
         scope = playerScope,
+        songResolver = { song ->
+            if (song.source == SongSource.ONLINE && song.mediaUrl.isNullOrBlank()) {
+                onlineSearch.resolve(song).getOrThrow()
+            } else {
+                song
+            }
+        },
     )
 
     val ktv = KtvController(queue, player, scope)
@@ -119,6 +146,7 @@ class AppContainer(context: Context) {
         ktv = ktv,
         nas = nas,
         imports = importQueue,
+        onlineSearch = onlineSearch,
         settings = settings,
         scope = scope,
     )
@@ -126,6 +154,7 @@ class AppContainer(context: Context) {
     init {
         scope.launch {
             queue.load()
+            onlineSearch.load()
             localLibrary.load()
             nas.load()
             catalog.load()

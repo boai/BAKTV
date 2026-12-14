@@ -5,6 +5,7 @@ import com.boai.baktv.data.catalog.CatalogRepository
 import com.boai.baktv.data.ktv.KtvController
 import com.boai.baktv.data.local.ImportRepository
 import com.boai.baktv.data.nas.NasRepository
+import com.boai.baktv.data.online.OnlineSearchRepository
 import com.boai.baktv.data.queue.QueueStore
 import com.boai.baktv.data.settings.SettingsRepository
 import com.boai.baktv.playback.PlayerController
@@ -22,6 +23,27 @@ data class RemoteServiceState(
     val error: String? = null,
 )
 
+/** 引用计数管理电视 Activity 生命周期：新旧 Activity 交叠时不误停服务。 */
+internal class RemoteActivityGate(
+    private val onStart: () -> Unit,
+    private val onStop: () -> Unit,
+) {
+    private var active = 0
+
+    @Synchronized
+    fun attach() {
+        active += 1
+        if (active == 1) onStart()
+    }
+
+    @Synchronized
+    fun detach() {
+        if (active <= 0) return
+        active -= 1
+        if (active == 0) onStop()
+    }
+}
+
 /** 管理电视端手机点歌服务：启动/停止，并把二维码地址暴露给界面。 */
 class RemoteController(
     private val context: Context,
@@ -31,11 +53,17 @@ class RemoteController(
     private val ktv: KtvController,
     private val nas: NasRepository,
     private val imports: ImportRepository,
+    private val onlineSearch: OnlineSearchRepository,
     private val settings: SettingsRepository,
     private val scope: CoroutineScope,
 ) {
     private val _state = MutableStateFlow(RemoteServiceState())
     val state: StateFlow<RemoteServiceState> = _state.asStateFlow()
+
+    private val gate = RemoteActivityGate(onStart = { start() }, onStop = { stop() })
+
+    fun attachToActivity() = gate.attach()
+    fun detachFromActivity() = gate.detach()
 
     private var server: RemoteServer? = null
 
@@ -61,6 +89,7 @@ class RemoteController(
                     ktv = ktv,
                     nas = nas,
                     imports = imports,
+                    onlineSearch = onlineSearch,
                     settings = settings,
                     scope = scope,
                 )

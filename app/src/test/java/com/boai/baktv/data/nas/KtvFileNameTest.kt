@@ -13,6 +13,29 @@ class KtvFileNameTest {
     }
 
     @Test
+    fun `无空格连字符的歌库文件名也能解析歌手与歌名`() {
+        val blind = KtvFileName.parse("于文文-盲听.mp4")
+        assertEquals("于文文", blind.artist)
+        assertEquals("盲听", blind.title)
+
+        val snow = KtvFileName.parse("周深-雪花落下 (《冰糖炖雪梨》电视剧主题曲).mp4")
+        assertEquals("周深", snow.artist)
+        assertEquals("雪花落下 (《冰糖炖雪梨》电视剧主题曲)", snow.title)
+
+        val live = KtvFileName.parse("毛不易-像我这样的人(Live).mp4")
+        assertEquals("毛不易", live.artist)
+        assertEquals("像我这样的人(Live)", live.title)
+
+        val duo = KtvFileName.parse("张碧晨&毛不易-黑月光.mp4")
+        assertEquals("张碧晨&毛不易", duo.artist)
+        assertEquals("黑月光", duo.title)
+
+        val unknown = KtvFileName.parse("goodTime.mp4")
+        assertEquals("未知", unknown.artist)
+        assertEquals("goodTime", unknown.title)
+    }
+
+    @Test
     fun `解析歌手与歌名`() {
         assertEquals("晴天", KtvFileName.parse("周杰伦 - 晴天 - 伴奏.mkv").title)
         assertEquals("周杰伦", KtvFileName.parse("周杰伦 - 晴天 - 伴奏.mkv").artist)

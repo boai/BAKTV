@@ -113,7 +113,7 @@ fun SearchScreen(
                         color = BaktvTextPrimary,
                     )
                     Text(
-                        text = "拼音/歌名/歌手",
+                        text = "拼音/歌名/歌手 · 自动在线搜 KTV",
                         style = MaterialTheme.typography.bodySmall,
                         color = BaktvTextSecondary,
                     )
@@ -133,7 +133,7 @@ fun SearchScreen(
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text(
-                    text = state.query.ifBlank { "输入关键词或拼音…" },
+                    text = state.query.ifBlank { "输入歌名或拼音（如 qingtian / hktk）…" },
                     style = MaterialTheme.typography.titleLarge,
                     color = if (state.query.isBlank()) BaktvTextSecondary else BaktvTextPrimary,
                     maxLines = 1,
@@ -179,9 +179,36 @@ fun SearchScreen(
                 )
             }
             Spacer(Modifier.height(8.dp))
+            if (state.onlineLoading) {
+                Text(
+                    text = "正在搜索在线曲库…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = androidx.compose.ui.graphics.Color(0xFF22D3EE),
+                )
+                Spacer(Modifier.height(4.dp))
+            } else if (state.onlineKeyword != null && state.onlineCount > 0) {
+                Text(
+                    text = "在线搜索：${state.onlineKeyword} · ${state.onlineCount} 首",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = androidx.compose.ui.graphics.Color(0xFF22D3EE),
+                )
+                Spacer(Modifier.height(4.dp))
+            }
+            state.onlineError?.let { message ->
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = com.boai.baktv.ui.theme.BaktvGold,
+                )
+                Spacer(Modifier.height(4.dp))
+            }
             if (state.results.isEmpty()) {
                 Text(
-                    text = "没有找到歌曲。试试更短的关键词，或清空后浏览全部曲库。",
+                    text = if (state.onlineLoading) {
+                        "正在搜索在线曲库…"
+                    } else {
+                        "没有找到歌曲。试试更短的关键词，或清空后浏览全部曲库。"
+                    },
                     style = MaterialTheme.typography.bodyLarge,
                     color = BaktvTextSecondary,
                 )

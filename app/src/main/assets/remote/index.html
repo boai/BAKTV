@@ -103,7 +103,7 @@ label{display:block;font-size:12px;color:var(--muted);margin:12px 0 5px}
 
   <section id="tab-pick">
     <div class="search">
-      <input id="q" type="search" inputmode="search" autocomplete="off" placeholder="歌名 / 歌手 / 拼音首字母 / 点歌编号">
+      <input id="q" type="search" inputmode="search" autocomplete="off" placeholder="歌名 / 歌手 / 拼音（如 qingtian）/ 点歌编号">
       <button id="btnClear" type="button">清空</button>
     </div>
     <div class="chips" id="chips">
@@ -112,6 +112,7 @@ label{display:block;font-size:12px;color:var(--muted);margin:12px 0 5px}
       <button data-filter="local" type="button">本机</button>
       <button data-filter="online" type="button">在线</button>
     </div>
+    <div class="hint" id="onlineStatus" style="margin:0 0 8px 2px;min-height:16px"></div>
     <div class="list" id="results"><div class="empty">正在读取曲库…</div></div>
   </section>
 

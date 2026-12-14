@@ -53,6 +53,7 @@ object DavXml {
             val resolved = resolve(base.toString(), rawHref) ?: return@mapNotNull null
             val isDirectory = collectionRegex.containsMatchIn(body)
             val fromDisplay = displayNameRegex.find(body)?.groupValues?.get(1)?.trim()
+                ?.let(::unescapeXml)
             val name = fromDisplay?.takeIf { it.isNotEmpty() }
                 ?: decode(lastSegment(resolved))
             DavEntry(
@@ -94,9 +95,10 @@ object DavXml {
     }.getOrDefault(value)
 
     private fun unescapeXml(value: String): String = value
-        .replace("&amp;", "&")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", '"'.toString())
         .replace("&apos;", "'")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&")
 }

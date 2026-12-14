@@ -4,6 +4,7 @@ import com.boai.baktv.data.catalog.CatalogStatus
 import com.boai.baktv.data.local.UploadServer
 import com.boai.baktv.data.model.Song
 import com.boai.baktv.data.nas.NasConfig
+import com.boai.baktv.data.nas.NasConfigFactory
 import com.boai.baktv.data.nas.NasStatus
 import com.boai.baktv.data.remote.RemoteServiceState
 import com.boai.baktv.di.AppContainer
@@ -128,6 +129,18 @@ class SettingsViewModel(private val container: AppContainer) {
 
     fun scanNas() {
         container.scope.launch { container.nas.scan() }
+    }
+
+    /** 保存电视端表单填写的 NAS 配置并立即扫描；返回错误信息或 null 表示已保存。 */
+    fun saveNasConfig(baseUrl: String, username: String, password: String): String? {
+        val config = NasConfigFactory.create(baseUrl, username, password).getOrElse {
+            return it.message ?: "NAS 配置无效"
+        }
+        container.scope.launch {
+            container.nas.saveConfig(config)
+            container.nas.scan(config)
+        }
+        return null
     }
 
     fun toggleNasAutoScan() {

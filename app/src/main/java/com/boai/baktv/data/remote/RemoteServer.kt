@@ -8,6 +8,8 @@ import com.boai.baktv.data.model.Song
 import com.boai.baktv.data.model.SongCode
 import com.boai.baktv.data.nas.NasConfig
 import com.boai.baktv.data.nas.NasRepository
+import com.boai.baktv.data.online.OnlineQuery
+import com.boai.baktv.data.online.OnlineSearchRepository
 import com.boai.baktv.data.queue.QueueStore
 import com.boai.baktv.data.search.SongIndex
 import com.boai.baktv.data.settings.SettingsRepository
@@ -22,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -44,6 +47,7 @@ class RemoteServer(
     private val ktv: KtvController,
     private val nas: NasRepository,
     private val imports: ImportRepository,
+    private val onlineSearch: OnlineSearchRepository,
     private val settings: SettingsRepository,
     private val scope: CoroutineScope,
     private val requestedPort: Int = 8787,
@@ -117,6 +121,10 @@ class RemoteServer(
             return when (action) {
                 "api/state" -> json(Response.Status.OK, stateJson())
                 "api/search" -> json(Response.Status.OK, searchJson(session.parameters["q"]?.firstOrNull().orEmpty()))
+                "api/online-search" -> json(
+                    Response.Status.OK,
+                    onlineSearchJson(session.parameters["q"]?.firstOrNull().orEmpty()),
+                )
                 "api/library" -> json(Response.Status.OK, libraryJson(session.parameters["filter"]?.firstOrNull().orEmpty()))
                 "api/queue" -> { requirePost(session); queueAction(session) }
                 "api/queue/action" -> { requirePost(session); queueEdit(session) }
@@ -155,7 +163,8 @@ class RemoteServer(
         private fun stateJson(): JSONObject {
             val state = player.uiState.value
             val queueEntries = queue.entries.value
-            val songsById = catalog.songs.value.associateBy { it.id }
+            val songsById = catalog.songs.value.associateBy { it.id } +
+                onlineSearch.songs.value.associateBy { it.id }
             val now = JSONObject()
             state.song?.let { song -> now.put("song", songJson(song)) }
             now.put("status", state.status.name)
@@ -223,6 +232,31 @@ class RemoteServer(
             return JSONObject().put("ok", true).put("songs", array).put("total", result.size)
         }
 
+        private fun onlineSearchJson(query: String): JSONObject {
+            val trimmed = query.trim()
+            if (!OnlineQuery.shouldSearchOnline(trimmed)) {
+                return JSONObject().put("ok", true).put("songs", JSONArray()).put("keyword", "")
+            }
+            val result = runBlocking {
+                withTimeoutOrNull(10_000L) { onlineSearch.search(trimmed) }
+                    ?: Result.failure(java.util.concurrent.TimeoutException("在线搜索超时"))
+            }
+            return result.fold(
+                onSuccess = { outcome ->
+                    val array = JSONArray()
+                    outcome.songs.forEach { array.put(songJson(it)) }
+                    JSONObject().put("ok", true).put("songs", array).put("keyword", outcome.keyword)
+                },
+                onFailure = { error ->
+                    JSONObject()
+                        .put("ok", true)
+                        .put("songs", JSONArray())
+                        .put("keyword", "")
+                        .put("error", "在线搜索失败：${error.message ?: "网络错误"}")
+                },
+            )
+        }
+
         private fun libraryJson(filter: String): JSONObject {
             val songs = catalog.songs.value.filter {
                 when (filter) {
@@ -241,7 +275,7 @@ class RemoteServer(
         private fun queueAction(session: IHTTPSession): Response {
             val body = bodyJson(session)
             val songId = body.optString("songId")
-            val song = catalog.songs.value.firstOrNull { it.id == songId }
+            val song = catalog.findById(songId)
                 ?: return json(Response.Status.BAD_REQUEST, JSONObject().put("ok", false).put("error", "歌曲不存在"))
             ktv.enqueue(song)
             return json(Response.Status.OK, JSONObject().put("ok", true).put("queued", song.title))
@@ -258,7 +292,7 @@ class RemoteServer(
                 "clear" -> ktv.clear()
                 "play" -> {
                     val entry = queue.entries.value.firstOrNull { it.id == entryId }
-                    val song = entry?.let { e -> catalog.songs.value.firstOrNull { it.id == e.songId } }
+                    val song = entry?.let { e -> catalog.findById(e.songId) }
                     if (song != null) ktv.playFromQueue(entryId, song)
                 }
                 else -> return json(Response.Status.BAD_REQUEST, JSONObject().put("ok", false).put("error", "未知操作"))

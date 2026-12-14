@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (isFinishing) container.remote.stop()
+        if (!isPhone) container.remote.detachFromActivity()
         super.onDestroy()
     }
 
@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
 
         val startScreen = when (intent.getStringExtra("start_screen")) {
             "search" -> Screen.Search
+            "online" -> Screen.Online
             "queue" -> Screen.Queue
             "settings" -> Screen.Settings
             "sing" -> Screen.Sing
@@ -67,7 +68,7 @@ class MainActivity : ComponentActivity() {
         }
 
         if (!isPhone) {
-            container.remote.start()
+            container.remote.attachToActivity()
         }
     }
 }

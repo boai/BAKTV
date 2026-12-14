@@ -33,6 +33,25 @@ class DavXmlTest {
     }
 
     @Test
+    fun `displayname 会还原 XML 实体与解码中文`() {
+        val xml = """
+            <d:multistatus xmlns:d="DAV:">
+              <d:response>
+                <d:href>/music/%E5%BC%A0%E7%A2%A7%E6%99%A8%26%E6%AF%9B%E4%B8%8D%E6%98%93-%E9%BB%91%E6%9C%88%E5%85%89.mp4</d:href>
+                <d:propstat><d:prop><d:displayname>张碧晨&amp;毛不易-黑月光.mp4</d:displayname><d:resourcetype/></d:prop></d:propstat>
+              </d:response>
+              <d:response>
+                <d:href>/music/</d:href>
+                <d:propstat><d:prop><d:displayname> A &amp; B &lt;live&gt; </d:displayname><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat>
+              </d:response>
+            </d:multistatus>
+        """.trimIndent()
+        val entries = DavXml.parse(xml, "http://nas/music/")
+        assertEquals("张碧晨&毛不易-黑月光.mp4", entries[0].name)
+        assertEquals("A & B <live>", entries[1].name)
+    }
+
+    @Test
     fun `命名空间前缀不影响解析`() {
         val xml = """
             <D:multistatus xmlns:D="DAV:">

@@ -12,4 +12,7 @@ object TvKeyboardLayout {
         listOf("Z", "X", "C", "V", "B", "N", "M", "1", "2", "3"),
         listOf("4", "5", "6", "7", "8", "9", "0", SPACE, CONFIRM),
     )
+
+    /** URL/账号密码等表单额外需要的符号键。 */
+    val SYMBOL_KEYS: List<String> = listOf(":", "/", ".", "-", "_", "@", "?", "=", "&", "#")
 }

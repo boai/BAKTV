@@ -53,16 +53,26 @@ import com.boai.baktv.ui.theme.NeonMagenta
 import com.boai.baktv.util.QrCode
 import kotlinx.coroutines.delay
 
-/** 设置：曲库更新、本地导入/上传服务、默认播放模式、关于。 */
+/** 设置：NAS 配置、曲库更新、本地导入/上传服务、默认播放模式、关于。 */
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
+    onOpenRemote: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val refreshFocus = remember { FocusRequester() }
     var confirmClear by remember { mutableStateOf(false) }
+    var showNasConfig by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    if (showNasConfig) {
+        NasConfigDialog(
+            initial = state.nasConfig,
+            onSave = viewModel::saveNasConfig,
+            onDismiss = { showNasConfig = false },
+        )
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -116,6 +126,9 @@ fun SettingsScreen(
             item("nas") {
                 NasSection(
                     state = state,
+                    focusRequester = refreshFocus,
+                    onConfigure = { showNasConfig = true },
+                    onOpenRemote = onOpenRemote,
                     onScan = viewModel::scanNas,
                     onToggleAuto = viewModel::toggleNasAutoScan,
                     onClear = viewModel::clearNas,
@@ -131,7 +144,6 @@ fun SettingsScreen(
             item("catalog") {
                 CatalogSection(
                     state = state,
-                    refreshFocus = refreshFocus,
                     onRefresh = viewModel::refreshCatalog,
                     onToggleAutoCheck = viewModel::toggleAutoCheck,
                     onClearOverride = viewModel::clearCatalogUrlOverride,
@@ -167,6 +179,9 @@ fun SettingsScreen(
 @Composable
 private fun NasSection(
     state: SettingsUiState,
+    focusRequester: FocusRequester,
+    onConfigure: () -> Unit,
+    onOpenRemote: () -> Unit,
     onScan: () -> Unit,
     onToggleAuto: () -> Unit,
     onClear: () -> Unit,
@@ -178,11 +193,17 @@ private fun NasSection(
         nas.error != null -> "扫描失败：${nas.error}"
         nas.found > 0 -> "已识别 ${nas.found} 首" + (nas.scannedAt?.take(16)?.replace("T", " ")?.let { " · $it" } ?: "")
         state.nasConfig.configured -> "已配置 ${state.nasConfig.displayHost()}，尚未扫描"
-        else -> "未配置"
+        else -> "未配置。点下面「配置 NAS」用遥控器填写，或「手机扫码配置」在手机上填。"
     }
     Text(statusText, fontSize = 13.sp, color = if (nas.error != null) BaktvGold else BaktvTextSecondary)
     Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FocusableButton(
+            label = if (state.nasConfig.configured) "修改 NAS 配置" else "配置 NAS",
+            onClick = onConfigure,
+            modifier = Modifier.focusRequester(focusRequester),
+        )
+        FocusableButton("手机扫码配置", onClick = onOpenRemote)
         FocusableButton(
             label = if (nas.scanning) "扫描中…" else "重新扫描",
             onClick = onScan,
@@ -197,8 +218,8 @@ private fun NasSection(
     }
     Spacer(Modifier.height(6.dp))
     Text(
-        "配置入口在手机点歌页「曲库/NAS」：填写 WebDAV 地址、账号密码后保存，电视会自动扫描。" +
-            " 群晖：控制面板 → 文件服务 → WebDAV；地址示例 http://192.168.1.10:5005/music。",
+        "电视端：点「配置 NAS」后选择 NAS 地址/用户名/密码字段，用屏幕键盘输入并保存，电视会自动扫描。" +
+            " 手机端：点「手机扫码配置」→ 手机页面底部「曲库/NAS」。群晖在控制面板 → 文件服务 → WebDAV；地址示例 http://192.168.1.10:5005/music。",
         fontSize = 11.sp,
         color = BaktvTextSecondary,
     )
@@ -251,7 +272,6 @@ private fun RemoteSection(
 @Composable
 private fun CatalogSection(
     state: SettingsUiState,
-    refreshFocus: FocusRequester,
     onRefresh: () -> Unit,
     onToggleAutoCheck: () -> Unit,
     onClearOverride: () -> Unit,
@@ -274,7 +294,6 @@ private fun CatalogSection(
         FocusableButton(
             label = "检查更新",
             onClick = onRefresh,
-            modifier = Modifier.focusRequester(refreshFocus),
         )
         FocusableButton(
             label = "自动检查：${if (state.autoCheck) "开" else "关"}",

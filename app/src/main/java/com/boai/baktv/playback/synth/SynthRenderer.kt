@@ -24,9 +24,10 @@ data class RenderedSynth(
  * 在设备上把 [SynthSong] 渲染成两轨 PCM：
  * - 伴奏：和弦垫 + 贝斯 + 鼓；
  * - 引导旋律：三角波近似 + 颤音，供“原唱/伴唱”开关实时混音。
- * 纯 Kotlin/JVM 实现，不依赖 Android，便于单测；默认 44.1kHz 立体声。
+ * 纯 Kotlin/JVM 实现，不依赖 Android，便于单测；默认 22.05kHz 立体声
+ * （简单合成乐器足够，渲染耗时和内存约为 44.1kHz 的一半）。
  */
-class SynthRenderer(private val sampleRate: Int = 44100) {
+class SynthRenderer(private val sampleRate: Int = 22050) {
 
     suspend fun render(
         song: SynthSong,
@@ -155,7 +156,11 @@ class SynthRenderer(private val sampleRate: Int = 44100) {
                     ((durationFrames - local).toFloat() / releaseFrames).coerceIn(0f, 1f)
                 else -> 1f
             }
-            val vibratoFactor = if (vibrato) 1.0 + 0.004 * sin(2.0 * PI * 5.5 * local / sampleRate) else 1.0
+            val vibratoFactor = if (vibrato) {
+                1.0 + 0.004 * sinLookup(TWO_PI * 5.5 * local / sampleRate)
+            } else {
+                1.0
+            }
             val sample = wave(phase, timbre) * envelope
             val index = frame * 2
             buffer[index] += (sample * leftGain).toFloat()
@@ -167,16 +172,32 @@ class SynthRenderer(private val sampleRate: Int = 44100) {
 
     private fun wave(phase: Double, timbre: Timbre): Float = when (timbre) {
         Timbre.GUIDE -> (
-            sin(phase) * 0.78 +
-                sin(phase * 2.0) * 0.16 +
-                sin(phase * 3.0) * 0.06
+            sinLookup(phase) * 0.78 +
+                sinLookup(phase * 2.0) * 0.16 +
+                sinLookup(phase * 3.0) * 0.06
             ).toFloat()
         Timbre.PAD -> (
-            sin(phase) * 0.7 +
-                sin(phase * 2.0) * 0.18 +
-                sin(phase * 0.5) * 0.12
+            sinLookup(phase) * 0.7 +
+                sinLookup(phase * 2.0) * 0.18 +
+                sinLookup(phase * 0.5) * 0.12
             ).toFloat()
-        Timbre.BASS -> (sin(phase) * 0.85 + sin(phase * 2.0) * 0.15).toFloat()
+        Timbre.BASS -> (sinLookup(phase) * 0.85 + sinLookup(phase * 2.0) * 0.15).toFloat()
+    }
+
+    companion object {
+        private const val TWO_PI = 2.0 * PI
+        private const val TABLE_SIZE = 4096
+        private const val TABLE_MASK = TABLE_SIZE - 1
+        private const val INV_TWO_PI = 1.0 / TWO_PI
+        private val SIN_TABLE = FloatArray(TABLE_SIZE) { i ->
+            sin(TWO_PI * i / TABLE_SIZE).toFloat()
+        }
+
+        /** 查表近似 sin，避免每个采样点多次调用 Math.sin（32 位电视上慢 5~10 倍）。 */
+        private fun sinLookup(angle: Double): Double {
+            val index = ((angle * INV_TWO_PI) * TABLE_SIZE).toInt() and TABLE_MASK
+            return SIN_TABLE[index].toDouble()
+        }
     }
 
     private fun mixKick(buffer: FloatArray, frames: Int, startFrame: Int) {

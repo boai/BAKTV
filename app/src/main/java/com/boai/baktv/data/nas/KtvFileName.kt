@@ -34,11 +34,16 @@ object KtvFileName {
     fun parse(fileName: String): ParsedName {
         val cleaned = clean(fileName)
         val parsed = FileNameParser.parse(cleaned)
-        return if (parsed.artist == "未知") {
-            // 没有分隔符时，整个清洗后的名字就是歌名。
-            ParsedName(title = cleaned, artist = "未知")
-        } else {
-            parsed
+        if (parsed.artist != "未知") return parsed
+        // 群晖/威联通曲库常见「歌手-歌名」无空格写法；没有空格分隔符时按第一个连字符拆分。
+        val dashIndex = cleaned.indexOfFirst { it == '-' || it == '－' || it == '–' || it == '—' }
+        if (dashIndex > 0 && dashIndex < cleaned.lastIndex) {
+            val artist = cleaned.substring(0, dashIndex).trim()
+            val title = cleaned.substring(dashIndex + 1).trim()
+            if (artist.isNotEmpty() && title.isNotEmpty()) {
+                return ParsedName(title = title, artist = artist)
+            }
         }
+        return ParsedName(title = cleaned, artist = "未知")
     }
 }

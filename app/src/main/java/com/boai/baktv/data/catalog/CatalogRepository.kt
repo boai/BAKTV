@@ -40,6 +40,7 @@ class CatalogRepository(
     private val builtin: List<Song>,
     private val localSongs: StateFlow<List<Song>>,
     private val nasSongs: StateFlow<List<Song>> = MutableStateFlow(emptyList()),
+    private val discoveredOnline: StateFlow<List<Song>> = MutableStateFlow(emptyList()),
     private val remote: CatalogRemote,
     private val cache: CatalogCache,
     private val settings: CatalogSettings,
@@ -79,10 +80,15 @@ class CatalogRepository(
         scope.launch {
             nasSongs.collect { recompute() }
         }
+        scope.launch {
+            discoveredOnline.collect { recompute() }
+        }
     }
 
     private fun recompute() {
-        val merged = CatalogMerger.merge(listOf(localSongs.value, nasSongs.value, builtin, online.songs))
+        val merged = CatalogMerger.merge(
+            listOf(localSongs.value, nasSongs.value, builtin, online.songs, discoveredOnline.value),
+        )
         _songs.value = merged
         _status.update {
             it.copy(
@@ -132,5 +138,7 @@ class CatalogRepository(
         if (!fresh) refresh(force = false)
     }
 
-    override fun findById(id: String): Song? = _songs.value.firstOrNull { it.id == id }
+    override fun findById(id: String): Song? =
+        _songs.value.firstOrNull { it.id == id }
+            ?: discoveredOnline.value.firstOrNull { it.id == id }
 }
