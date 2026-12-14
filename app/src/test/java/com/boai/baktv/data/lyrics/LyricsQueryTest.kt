@@ -33,10 +33,17 @@ class LyricsQueryTest {
         assertEquals(1, synced.timed.size)
         assertTrue(synced.plain.isEmpty())
 
-        val plain = parseLyrics("[ti:测试]\n第一句\n\n第二句")
-        assertTrue(plain.timed.isEmpty())
+        val plain = parseLyrics("[ti:测试]\n第一句\n\n第二句", durationSec = 120)
+        assertEquals(listOf("第一句", "第二句"), plain.timed.map { it.text })
         assertEquals(listOf("第一句", "第二句"), plain.plain)
+        assertTrue(plain.timed[0].startMs > 0L)
+        assertTrue(plain.timed[1].startMs > plain.timed[0].startMs)
+        assertTrue(plain.timed[1].startMs < 120_000L)
         assertFalse(plain.isEmpty)
+
+        val undated = parseLyrics("第一句\n第二句")
+        assertEquals(2, undated.timed.size)
+        assertTrue(undated.timed[1].startMs > undated.timed[0].startMs)
 
         assertTrue(parseLyrics("").isEmpty)
         assertTrue(parseLyrics("[ti:只有元数据]").isEmpty)

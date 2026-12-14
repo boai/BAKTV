@@ -1,6 +1,7 @@
 package com.boai.baktv.data.nas
 
 import com.boai.baktv.data.local.LocalMediaFormats
+import com.boai.baktv.data.lyrics.LrcParser
 import com.boai.baktv.data.model.LicenseInfo
 import com.boai.baktv.data.model.MediaSpec
 import com.boai.baktv.data.model.Song
@@ -82,6 +83,8 @@ class NasRepository(
     @Volatile
     private var config: NasConfig = NasConfig()
     private val lyricsCache = ConcurrentHashMap<String, String>()
+    private val savingLyrics = ConcurrentHashMap.newKeySet<String>()
+    private val savedLyricsUrls = ConcurrentHashMap<String, String>()
 
     suspend fun load() = withContext(io) {
         mutex.withLock {
@@ -94,6 +97,9 @@ class NasRepository(
             val index = readIndex()
             if (index != null && index.baseUrl.trimEnd('/') == config.baseUrl.trimEnd('/')) {
                 _songs.value = index.songs
+                index.songs.forEach { song ->
+                    song.lrcUrl?.let { savedLyricsUrls[song.id] = it }
+                }
                 _status.value = NasStatus(
                     found = index.songs.size,
                     scannedAt = index.scannedAt,
@@ -222,7 +228,7 @@ class NasRepository(
                                 durationSec = previous[id]?.durationSec,
                                 kind = LocalMediaFormats.kindFor(entry.name),
                                 mediaUrl = entry.url,
-                                lrcUrl = lrc?.url,
+                                lrcUrl = lrc?.url ?: savedLyricsUrls[id],
                                 source = SongSource.NAS,
                                 addedAt = previous[id]?.addedAt ?: now,
                                 remotePath = entry.url,
@@ -299,15 +305,16 @@ class NasRepository(
             if (updates.isNotEmpty()) {
                 val batch = updates.toMap()
                 updates.clear()
-                val current = _songs.value
-                val merged = current.map { song ->
-                    val probed = batch[song.id] ?: return@map song
-                    val duration = song.durationSec ?: probed.durationSec
-                    val spec = song.spec ?: probed.spec
-                    if (duration == song.durationSec && spec == song.spec) song
-                    else song.copy(durationSec = duration, spec = spec)
+                _songs.update { current ->
+                    current.map { song ->
+                        val probed = batch[song.id] ?: return@map song
+                        val duration = song.durationSec ?: probed.durationSec
+                        val spec = song.spec ?: probed.spec
+                        if (duration == song.durationSec && spec == song.spec) song
+                        else song.copy(durationSec = duration, spec = spec)
+                    }
                 }
-                _songs.value = merged
+                val merged = _songs.value
                 if (force || done - lastPersist >= PERSIST_EVERY) {
                     lastPersist = done
                     writeIndex(NasIndex(cfg.baseUrl, Instant.now().toString(), merged))
@@ -367,6 +374,43 @@ class NasRepository(
         }
     }
 
+    /**
+     * 把在线搜索/纠正后的同步歌词写回 NAS 同名 .lrc，并更新索引里的 lrcUrl；
+     * 下次播放直接读取 NAS 本地歌词，无需重新联网搜索。
+     */
+    fun saveDownloadedLyricsAsync(song: Song, lrcText: String) {
+        if (song.source != SongSource.NAS) return
+        if (!song.lrcUrl.isNullOrBlank()) return
+        if (lrcText.isBlank() || LrcParser.parse(lrcText).isEmpty()) return
+        val hostScope = scope ?: return
+        val client = sftp ?: return
+        val cfg = config
+        if (!cfg.isSftp || !cfg.configured) return
+        val mediaUrl = song.mediaUrl ?: return
+        val targetUrl = SftpLocation.siblingWithExtension(mediaUrl, "lrc") ?: return
+        if (!savingLyrics.add(song.id)) return
+        hostScope.launch(io) {
+            try {
+                val saved = client.writeText(cfg, targetUrl, lrcText)
+                if (!saved || config.baseUrl != cfg.baseUrl) return@launch
+                lyricsCache[song.id] = lrcText
+                savedLyricsUrls[song.id] = targetUrl
+                _songs.update { list ->
+                    list.map { item ->
+                        if (item.id == song.id && item.lrcUrl.isNullOrBlank()) {
+                            item.copy(lrcUrl = targetUrl)
+                        } else {
+                            item
+                        }
+                    }
+                }
+                writeIndex(NasIndex(cfg.baseUrl, Instant.now().toString(), _songs.value))
+            } finally {
+                savingLyrics.remove(song.id)
+            }
+        }
+    }
+
     suspend fun lyricsFor(song: Song): String? {
         val url = song.lrcUrl ?: return null
         lyricsCache[song.id]?.let { return it }
@@ -405,6 +449,7 @@ class NasRepository(
         backfillJob = null
         backfillGeneration.incrementAndGet()
         _songs.value = emptyList()
+        savedLyricsUrls.clear()
         _status.value = NasStatus()
         runCatching { indexFile.delete() }
     }
@@ -414,6 +459,7 @@ class NasRepository(
         json.decodeFromString<NasIndex>(indexFile.readText())
     }.getOrNull()
 
+    @Synchronized
     private fun writeIndex(index: NasIndex) {
         runCatching {
             indexFile.absoluteFile.parentFile?.mkdirs()

@@ -66,6 +66,18 @@ class SftpNasClient(
             }.getOrNull()?.let(::decodeText)
         }
 
+    /** 把文本写到 NAS 指定路径（覆盖写入），用于把在线搜索的歌词备份为同名 .lrc。 */
+    suspend fun writeText(config: NasConfig, fileUrl: String, text: String): Boolean = withContext(io) {
+        val (host, path) = SftpLocation.parse(fileUrl) ?: return@withContext false
+        runCatching {
+            withChannel(config, host) { channel ->
+                val bytes = text.toByteArray(Charsets.UTF_8)
+                channel.put(java.io.ByteArrayInputStream(bytes), path, ChannelSftp.OVERWRITE)
+                true
+            }
+        }.getOrDefault(false)
+    }
+
     fun openRange(config: NasConfig, fileUrl: String, offset: Long): RangeStream {
         val (host, path) = SftpLocation.parse(fileUrl)
             ?: throw IllegalArgumentException("无效的 NAS 文件地址：$fileUrl")

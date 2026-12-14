@@ -68,4 +68,20 @@ class SftpLocationTest {
         )
         assertNull(NasFolder.parentOf("sftp://192.168.1.25/"))
     }
+
+    @Test
+    fun `替换媒体扩展名为同名 lrc`() {
+        val media = "sftp://192.168.1.25/share/Musics/500%E9%A6%96/0232.%E8%8E%AB%E5%8F%AB%E5%A7%90%E5%A7%90-%E9%A3%8E.mp3"
+        val lrc = SftpLocation.siblingWithExtension(media, "lrc")
+        assertEquals(
+            "sftp://192.168.1.25/share/Musics/500%E9%A6%96/0232.%E8%8E%AB%E5%8F%AB%E5%A7%90%E5%A7%90-%E9%A3%8E.lrc",
+            lrc,
+        )
+        assertEquals(
+            "sftp://192.168.1.25/music/%E5%91%A8%E6%9D%B0%E4%BC%A6%20-%20%E6%99%B4%E5%A4%A9.lrc",
+            SftpLocation.siblingWithExtension("sftp://192.168.1.25/music/周杰伦 - 晴天.flac", ".lrc"),
+        )
+        assertEquals(null, SftpLocation.siblingWithExtension("http://192.168.1.10/a.mp3", "lrc"))
+        assertEquals(null, SftpLocation.siblingWithExtension("sftp://192.168.1.25/music/.mp3", "lrc"))
+    }
 }

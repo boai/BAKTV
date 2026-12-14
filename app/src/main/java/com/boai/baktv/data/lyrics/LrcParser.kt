@@ -59,6 +59,38 @@ object LrcParser {
         return ((positionMs - line.startMs).toFloat() / duration.toFloat()).coerceIn(0f, 1f)
     }
 
+    /**
+     * 纯文本歌词没有时间戳时，按曲目时长与每行字数估算时间轴，
+     * 让演唱页仍按「几行大字 + 自动滚动」的方式逐行显示。
+     */
+    fun estimateTimings(lines: List<String>, durationSec: Int?): List<LrcLine> {
+        val cleaned = lines.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleaned.isEmpty()) return emptyList()
+        val weights = cleaned.map { line ->
+            line.count { !it.isWhitespace() }.coerceAtLeast(2) + 1
+        }
+        val totalWeight = weights.sum().coerceAtLeast(1)
+        val durationMs = durationSec?.let { it * 1_000L }?.takeIf { it >= 15_000L }
+        if (durationMs == null) {
+            var cursor = 0L
+            return cleaned.mapIndexed { index, text ->
+                val line = LrcLine(cursor, text)
+                cursor += (weights[index] * 360L).coerceIn(2_000L, 8_000L)
+                line
+            }
+        }
+        val startMs = (durationMs * 8L / 100L).coerceIn(2_000L, 12_000L)
+        val outroMs = (durationMs * 6L / 100L).coerceAtLeast(3_000L)
+        val available = (durationMs - startMs - outroMs).coerceAtLeast(durationMs / 2)
+        var cursor = startMs
+        return cleaned.mapIndexed { index, text ->
+            val line = LrcLine(cursor, text)
+            val share = (available * weights[index] / totalWeight).coerceAtLeast(500L)
+            cursor += share
+            line
+        }
+    }
+
     /** 返回当前时间对应的行下标；早于第一行返回 -1。 */
     fun currentIndex(lines: List<LrcLine>, positionMs: Long): Int {
         if (lines.isEmpty()) return -1

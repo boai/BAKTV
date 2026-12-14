@@ -12,14 +12,18 @@ class DefaultLyricsProvider(
 
     override suspend fun lyricsFor(song: Song): Lyrics {
         song.lrc?.let { text ->
-            val parsed = parseLyrics(text)
+            val parsed = parseLyrics(text, song.durationSec)
             if (!parsed.isEmpty) return parsed
         }
         nas?.lyricsFor(song)?.let { text ->
-            val parsed = parseLyrics(text)
+            val parsed = parseLyrics(text, song.durationSec)
             if (!parsed.isEmpty) return parsed
         }
         val text = repository.fetch(song) ?: return Lyrics()
-        return parseLyrics(text)
+        if (LrcParser.parse(text).isNotEmpty()) {
+            // 在线搜到的同步歌词写回 NAS 同名 .lrc，下次直接本地读取。
+            nas?.saveDownloadedLyricsAsync(song, text)
+        }
+        return parseLyrics(text, song.durationSec)
     }
 }

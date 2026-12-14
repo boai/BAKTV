@@ -170,7 +170,7 @@ class PlayerController(
         if (gen != generation) return
 
         currentSong = song
-        val immediateLyrics = parseLyrics(song.lrc)
+        val immediateLyrics = parseLyrics(song.lrc, song.durationSec)
         _uiState.value = PlayerUiState(
             song = song,
             status = PlaybackStatus.PREPARING,
@@ -196,7 +196,7 @@ class PlayerController(
             playable = resolved.getOrThrow()
             currentSong = playable
             _uiState.update {
-                val resolvedLyrics = playable.lrc?.let(::parseLyrics)
+                val resolvedLyrics = playable.lrc?.let { parseLyrics(it, playable.durationSec) }
                 it.copy(
                     song = playable,
                     durationMs = (playable.durationSec ?: 0) * 1000L,

@@ -1,8 +1,12 @@
 package com.boai.baktv.data.lyrics
 
 import com.boai.baktv.data.model.Song
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -25,6 +29,7 @@ class LyricsRepository(
     private val json: Json,
     private val cacheFile: File,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val kugou: KugouLyricsSource? = KugouLyricsSource(client),
 ) {
 
     private val mutex = Mutex()
@@ -39,13 +44,13 @@ class LyricsRepository(
                 cache[key]
             }
         }
-        if (!cached.isNullOrBlank()) return cached
+        if (!cached.isNullOrBlank() && isSynced(cached)) return cached
 
-        val result = runCatching { fetchById(song.lrclibId) }.getOrNull()?.takeIf { it.isNotBlank() }
-            ?: runCatching { searchBest(song.title, song.artist, song.durationSec) }
-                .getOrNull()
-                ?.takeIf { it.isNotBlank() }
-        if (!result.isNullOrBlank()) {
+        val online = attempt {
+            fetchOnline(song.title, song.artist, song.durationSec, song.lrclibId)
+        }?.takeIf { it.isNotBlank() }
+        val result = online ?: cached
+        if (!result.isNullOrBlank() && result != cached) {
             withContext(io) {
                 mutex.withLock {
                     cache[key] = result
@@ -56,7 +61,69 @@ class LyricsRepository(
         return result
     }
 
-    suspend fun search(title: String, artist: String): String? = searchBest(title, artist, null)
+    suspend fun search(title: String, artist: String): String? =
+        fetchOnline(title, artist, null, null)
+
+    private fun isSynced(text: String): Boolean = LrcParser.parse(text).isNotEmpty()
+
+    /**
+     * LRCLIB 与酷狗并行查询：任意一方先返回同步歌词就直接采用并取消另一方，
+     * 避免 LRCLIB 较慢时迟迟等不到歌词；LRCLIB 纯文本作为最后兜底。
+     */
+    private suspend fun fetchOnline(
+        title: String,
+        artist: String?,
+        durationSec: Int?,
+        lrclibId: Long?,
+    ): String? = coroutineScope {
+        val lrclibDeferred = async {
+            attempt {
+                fetchById(lrclibId) ?: searchBest(title, artist.orEmpty(), durationSec)
+            }?.takeIf { it.isNotBlank() }
+        }
+        val kugouDeferred = async {
+            attempt {
+                kugou?.syncedLyrics(title, artist.orEmpty(), durationSec)
+            }?.takeIf { it.isNotBlank() }
+        }
+        val results = Channel<Pair<Boolean, String?>>(Channel.UNLIMITED)
+        lrclibDeferred.invokeOnCompletion {
+            results.trySend(true to lrclibDeferred.getCompletedOrNull())
+        }
+        kugouDeferred.invokeOnCompletion {
+            results.trySend(false to kugouDeferred.getCompletedOrNull())
+        }
+        var synced: String? = null
+        var plainFallback: String? = null
+        try {
+            for (i in 0 until 2) {
+                val (fromLrclib, text) = results.receive()
+                if (text.isNullOrBlank()) continue
+                if (fromLrclib && !isSynced(text)) {
+                    if (plainFallback == null) plainFallback = text
+                    continue
+                }
+                synced = text
+                break
+            }
+        } finally {
+            results.close()
+            lrclibDeferred.cancel()
+            kugouDeferred.cancel()
+        }
+        synced ?: plainFallback
+    }
+
+    private fun <T> kotlinx.coroutines.Deferred<T>.getCompletedOrNull(): T? =
+        if (isCompleted && !isCancelled) runCatching { getCompleted() }.getOrNull() else null
+
+    private suspend fun <T> attempt(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Throwable) {
+        null
+    }
 
     private suspend fun searchBest(title: String, artist: String, durationSec: Int?): String? =
         withContext(io) {
@@ -101,7 +168,7 @@ class LyricsRepository(
                 .url("https://lrclib.net/api/get/$id")
                 .header("User-Agent", USER_AGENT)
                 .build()
-            client.newCall(request).execute().use { response ->
+            client.newCall(request).awaitResponse().use { response ->
                 if (!response.isSuccessful) return@withContext null
                 val text = response.body?.string() ?: return@withContext null
                 val track = runCatching { json.decodeFromString<LrclibTrack>(text) }.getOrNull()
@@ -112,17 +179,17 @@ class LyricsRepository(
         }
     }
 
-    private fun requestTracks(url: String): List<LrclibTrack>? = runCatching {
+    private suspend fun requestTracks(url: String): List<LrclibTrack>? = attempt {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", USER_AGENT)
             .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
-            val text = response.body?.string() ?: return null
+        client.newCall(request).awaitResponse().use { response ->
+            if (!response.isSuccessful) return@attempt null
+            val text = response.body?.string() ?: return@attempt null
             json.decodeFromString<List<LrclibTrack>>(text)
         }
-    }.getOrNull()
+    }
 
     private fun ensureCacheLoaded() {
         if (loaded) return

@@ -64,6 +64,18 @@ object SftpLocation {
     fun join(parentPath: String, childName: String): String =
         normalizePath("${normalizePath(parentPath).trimEnd('/')}/$childName")
 
+    /** 同一目录下替换扩展名后的兄弟文件地址（如 media.mp3 → media.lrc）。 */
+    fun siblingWithExtension(url: String, extension: String): String? {
+        val (host, path) = parse(url) ?: return null
+        val cleanExt = extension.trim().removePrefix(".").takeIf { it.isNotEmpty() } ?: return null
+        val slash = path.lastIndexOf('/')
+        val dir = if (slash < 0) "/" else path.substring(0, slash + 1)
+        val name = path.substring(slash + 1)
+        val base = name.substringBeforeLast('.', name)
+        if (base.isEmpty()) return null
+        return buildUrl(host, "$dir$base.$cleanExt")
+    }
+
     fun parentPath(path: String): String? {
         val normalized = normalizePath(path)
         if (normalized == "/") return null
