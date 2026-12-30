@@ -140,6 +140,7 @@ fun ArtistSongsScreen(
             onPlaySong = onPlaySong,
             emptyText = "该歌手暂无歌曲",
             favoriteIds = state.favoriteIds.toSet(),
+            onToggleFavorite = { song -> viewModel.toggleFavorite(song.id) },
         )
     }
 }
@@ -256,6 +257,7 @@ fun LanguageSongsScreen(
             onPlaySong = onPlaySong,
             emptyText = "该分类暂无歌曲",
             favoriteIds = state.favoriteIds.toSet(),
+            onToggleFavorite = { song -> viewModel.toggleFavorite(song.id) },
         )
     }
 }
@@ -281,6 +283,7 @@ fun CategorySongsScreen(
             onPlaySong = onPlaySong,
             emptyText = "该分类暂无歌曲",
             favoriteIds = state.favoriteIds.toSet(),
+            onToggleFavorite = { song -> viewModel.toggleFavorite(song.id) },
         )
     }
 }
@@ -300,8 +303,9 @@ fun FavoritesScreen(
         SongGrid(
             songs = songs,
             onPlaySong = onPlaySong,
-            emptyText = "还没有收藏（在搜索/点歌列表里长按收藏功能后续开放）",
+            emptyText = "还没有收藏（在点歌列表里点 ♡ 即可收藏）",
             favoriteIds = state.favoriteIds.toSet(),
+            onToggleFavorite = { song -> viewModel.toggleFavorite(song.id) },
         )
     }
 }
@@ -353,12 +357,15 @@ private fun SongGrid(
     onPlaySong: (Song) -> Unit,
     emptyText: String,
     favoriteIds: Set<String> = emptySet(),
+    onToggleFavorite: ((Song) -> Unit)? = null,
 ) {
     com.boai.baktv.ui.components.SongTable(
         songs = songs,
         onEnqueue = onPlaySong,
         emptyText = emptyText,
         modifier = Modifier.fillMaxSize(),
+        favoriteIds = favoriteIds,
+        onToggleFavorite = onToggleFavorite,
     )
 }
 

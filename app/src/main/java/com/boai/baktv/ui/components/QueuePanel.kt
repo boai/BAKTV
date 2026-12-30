@@ -16,6 +16,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,6 +35,7 @@ import com.boai.baktv.ui.theme.BaktvTextPrimary
 import com.boai.baktv.ui.theme.BaktvTextSecondary
 import com.boai.baktv.ui.theme.NeonCyan
 import com.boai.baktv.ui.theme.NeonMagenta
+import kotlinx.coroutines.delay
 
 /** 电视右侧常驻已点面板：一眼看到下一首，支持置顶/删除。 */
 @Composable
@@ -42,6 +48,13 @@ fun QueuePanel(
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var confirmClear by remember { mutableStateOf(false) }
+    LaunchedEffect(confirmClear) {
+        if (confirmClear) {
+            delay(3_000L)
+            confirmClear = false
+        }
+    }
     Column(
         modifier = modifier
             .fillMaxHeight()
@@ -53,7 +66,17 @@ fun QueuePanel(
             Text("  ${items.size} 首", fontSize = 12.sp, color = NeonCyan, modifier = Modifier.padding(start = 6.dp))
             Spacer(Modifier.weight(1f))
             if (items.isNotEmpty()) {
-                SmallTextButton("清空", onClear)
+                SmallTextButton(
+                    label = if (confirmClear) "确认清空" else "清空",
+                    onClick = {
+                        if (confirmClear) {
+                            confirmClear = false
+                            onClear()
+                        } else {
+                            confirmClear = true
+                        }
+                    },
+                )
             }
         }
         Spacer(Modifier.height(8.dp))

@@ -37,8 +37,21 @@ object KtvFileName {
         return value.ifBlank { fileName.substringBeforeLast('.', fileName) }
     }
 
+    private val underscoreIndex = Regex("""^\s*\d{1,4}_""")
+    private val spacedDash = Regex("""\s+[-–—]\s+""")
+
     fun parse(fileName: String): ParsedName {
         val cleaned = clean(fileName)
+        // 500 首合集里「编号_歌名 - 歌手」与「编号.歌手 - 歌名」顺序相反，按编号后的分隔符区分。
+        if (underscoreIndex.containsMatchIn(fileName)) {
+            val parts = cleaned.split(spacedDash).map { it.trim() }.filter { it.isNotEmpty() }
+            if (parts.size >= 2) {
+                return ParsedName(
+                    title = parts.dropLast(1).joinToString(" - "),
+                    artist = parts.last(),
+                )
+            }
+        }
         val parsed = FileNameParser.parse(cleaned)
         if (parsed.artist != "未知") return parsed
         // 群晖/威联通曲库常见「歌手-歌名」无空格写法；没有空格分隔符时按第一个连字符拆分。

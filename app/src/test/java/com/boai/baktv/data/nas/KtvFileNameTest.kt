@@ -55,6 +55,21 @@ class KtvFileNameTest {
     }
 
     @Test
+    fun `下划线编号合集按歌名 - 歌手解析`() {
+        val dj = KtvFileName.parse("0711_Andy(DJ小帽版) - 半吨兄弟【十倍音质】.mp3")
+        assertEquals("半吨兄弟", dj.artist)
+        assertEquals("Andy(DJ小帽版)", dj.title)
+
+        val words = KtvFileName.parse("0976_What Are Words(俄式比心) - 南社长【十倍音质】.mp3")
+        assertEquals("南社长", words.artist)
+        assertEquals("What Are Words(俄式比心)", words.title)
+
+        val duo = KtvFileName.parse("0810_一口烟一口酒(DJ HEST版) - 两个大叔、小钢炮【十倍音质】.mp3")
+        assertEquals("两个大叔、小钢炮", duo.artist)
+        assertEquals("一口烟一口酒(DJ HEST版)", duo.title)
+    }
+
+    @Test
     fun `解析歌手与歌名`() {
         assertEquals("晴天", KtvFileName.parse("周杰伦 - 晴天 - 伴奏.mkv").title)
         assertEquals("周杰伦", KtvFileName.parse("周杰伦 - 晴天 - 伴奏.mkv").artist)
